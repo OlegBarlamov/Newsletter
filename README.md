@@ -2,7 +2,7 @@
 
 Search recent news, pick an article, get an AI summary and sentiment, and browse every stored analysis. Design: [SPEC.md](./SPEC.md) · Work plan: [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
-> **Status:** the full UX runs in mock mode. Postgres, GNews, OpenAI, Readability extraction and the Vercel deploy are in progress (see IMPLEMENTATION_PLAN.md).
+> **Status:** the full UX runs in mock mode. Postgres, GNews, OpenAI and the Vercel deploy are in progress (see IMPLEMENTATION_PLAN.md); Readability extraction is done.
 
 ## Quick start
 

@@ -2,6 +2,7 @@ import type { ErrorResponse } from '@news-insight/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { type Config, loadConfig } from './config';
 import { MockExtractor } from './extraction/mockExtractor';
+import { ReadabilityExtractor } from './extraction/readabilityExtractor';
 import type { ContentExtractor } from './extraction/types';
 import { ApiError, notImplemented } from './lib/errors';
 import { MockLlmClient } from './llm/mockLlmClient';
@@ -42,12 +43,7 @@ function createDeps(config: Config, overrides: Partial<AppDeps>): AppDeps {
 
   const extractor: ContentExtractor =
     config.EXTRACTOR === 'readability'
-      ? {
-          // Track D: safe fetch + Readability with snippet fallback.
-          extract: async () => {
-            throw notImplemented('EXTRACTOR=readability');
-          },
-        }
+      ? new ReadabilityExtractor({ minFullTextChars: config.MIN_FULLTEXT_CHARS })
       : new MockExtractor(config.MIN_FULLTEXT_CHARS);
 
   return {
