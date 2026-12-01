@@ -128,24 +128,4 @@ describe('Search page', () => {
     expect(screen.getByText(/all caught up/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/search?cursor=c1', expect.anything());
   });
-
-  it('restarts the search from page 1 when the cursor has expired (410)', async () => {
-    let firstPageCalls = 0;
-    mockFetch((url) => {
-      if (url.pathname === '/api/search') {
-        if (url.searchParams.get('cursor')) {
-          return json({ error: { code: 'CURSOR_EXPIRED', message: 'expired' } }, 410);
-        }
-        firstPageCalls++;
-        return json(page([article(firstPageCalls)], 'stale'));
-      }
-    });
-    renderApp('/');
-    expect(await screen.findByText('Story 1')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
-    expect(await screen.findByText(/search was refreshed/)).toBeInTheDocument();
-    expect(await screen.findByText('Story 2')).toBeInTheDocument();
-    expect(screen.queryByText('Story 1')).toBeNull();
-    expect(firstPageCalls).toBe(2);
-  });
 });

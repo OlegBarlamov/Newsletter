@@ -9,14 +9,14 @@ import type {
 import { toAnalysis, toNewAnalysis, toNewArticle } from '../repositories/mappers';
 import type { Repositories, RepositorySet } from '../repositories/types';
 
-/** Analyze an article on demand: cache-by-URL -> get content -> LLM -> save (SPEC §5). */
+/** Analyze an article on demand: stored result -> extract -> LLM -> save (SPEC §3). */
 export interface AnalysisService {
   /** Provider/model used for new analyses (reported by /api/health). */
   readonly llm: { provider: string; model: string };
   analyze(article: ArticleRef): Promise<AnalyzeResponse>;
 }
 
-/** The stored analysis for a normalized URL, if any (the SPEC §5 cache check). */
+/** The stored analysis for a normalized URL, if any (the SPEC §3 stored-result check). */
 export async function findCachedAnalysis(
   repos: RepositorySet,
   urlNormalized: string,

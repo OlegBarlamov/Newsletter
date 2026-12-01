@@ -1,6 +1,6 @@
 import { type ArticleRef, ArticleRefSchema, type SearchWarning } from '@news-insight/shared';
 import { normalizeUrl } from '../lib/url';
-import type { SearchCriteria, SearchOutcome, SearchService } from '../services/searchService';
+import type { LiveSearch, LiveSearchCriteria, LiveSearchOutcome } from '../search/liveSearch';
 import type { SearchSettings } from './config';
 import type { SourceRegistry } from './registry';
 import { type NewsSource, SourceError } from './types';
@@ -28,11 +28,11 @@ function byDateDesc(a: ArticleRef, b: ArticleRef): number {
 }
 
 /**
- * `SearchService` over the configured `NewsSource`s (SPEC §4): queries the capable sources in
+ * `LiveSearch` over the configured `NewsSource`s (SPEC §4): queries the capable sources in
  * parallel with a per-source timeout, turns failures into warnings, then normalizes, dedupes,
  * applies the recency window, sorts newest first and caps the merged list.
  */
-export class SourceAggregator implements SearchService {
+export class SourceAggregator implements LiveSearch {
   private readonly now: () => Date;
 
   constructor(
@@ -47,7 +47,10 @@ export class SourceAggregator implements SearchService {
     return this.registry.summaries;
   }
 
-  async search({ q, maxAgeDays }: SearchCriteria, signal?: AbortSignal): Promise<SearchOutcome> {
+  async search(
+    { q, maxAgeDays }: LiveSearchCriteria,
+    signal?: AbortSignal,
+  ): Promise<LiveSearchOutcome> {
     const text = q.trim();
     const selected = this.registry.sources.filter((s) =>
       text ? s.capabilities.search : s.capabilities.latest,

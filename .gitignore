@@ -14,3 +14,7 @@ data/
 # Local only
 FOLLOW_UPS.md
 .claude/settings.local.json
+
+# Playwright
+test-results/
+playwright-report/

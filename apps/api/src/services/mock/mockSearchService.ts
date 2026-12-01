@@ -1,5 +1,5 @@
 import type { SearchWarning } from '@news-insight/shared';
-import type { SearchCriteria, SearchOutcome, SearchService } from '../searchService';
+import type { LiveSearch, LiveSearchCriteria, LiveSearchOutcome } from '../../search/liveSearch';
 import { buildMockArticles, MOCK_FLAKY_SOURCE_ID, MOCK_SOURCES } from './mockArticles';
 
 /**
@@ -7,14 +7,14 @@ import { buildMockArticles, MOCK_FLAKY_SOURCE_ID, MOCK_SOURCES } from './mockArt
  * and by the `maxAgeDays` recency window; an empty query returns the latest feed. A query
  * containing "fail" simulates one source failing.
  */
-export class MockSearchService implements SearchService {
+export class MockSearchService implements LiveSearch {
   constructor(private readonly now: () => Date = () => new Date()) {}
 
   listSources() {
     return MOCK_SOURCES;
   }
 
-  async search({ q, maxAgeDays }: SearchCriteria): Promise<SearchOutcome> {
+  async search({ q, maxAgeDays }: LiveSearchCriteria): Promise<LiveSearchOutcome> {
     const now = this.now();
     const cutoff = now.getTime() - maxAgeDays * 86_400_000;
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);

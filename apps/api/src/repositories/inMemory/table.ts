@@ -30,6 +30,10 @@ export class InMemoryTable<T extends { id: string }> {
     return row;
   }
 
+  delete(id: string) {
+    return this.rows.delete(id);
+  }
+
   /** Capture the current state; calling the returned function restores it. */
   snapshot(): () => void {
     const rows = new Map(this.rows);

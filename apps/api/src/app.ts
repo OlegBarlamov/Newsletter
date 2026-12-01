@@ -5,55 +5,52 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { DEFAULT_SEARCH_MAX_AGE_DAYS } from './config';
+import { compose, type ComposeOptions } from './compose';
+import { type Config, loadConfig } from './config';
+import type { ContentExtractor } from './extraction/types';
+import type { IngestService } from './ingest/types';
 import { ApiError } from './lib/errors';
+import type { LlmClient } from './llm/types';
+import type { Repositories } from './repositories/types';
 import { analysesRoutes } from './routes/analyses';
+import { feedRoutes } from './routes/feed';
 import { healthRoutes } from './routes/health';
 import { searchRoutes } from './routes/search';
 import { sourcesRoutes } from './routes/sources';
-import { createInMemoryRepositories } from './repositories/inMemory';
-import type { Repositories } from './repositories/types';
+import type { SearchService } from './search/types';
 import type { AnalysisService } from './services/analysisService';
-import { MockAnalysisService } from './services/mock/mockAnalysisService';
-import { MockSearchService } from './services/mock/mockSearchService';
-import type { SearchService } from './services/searchService';
-import { SearchSnapshotCache } from './services/searchSnapshotCache';
 
+/** Everything the routes need; built by `compose.ts`. */
 export interface AppDeps {
-  searchService: SearchService;
-  searchSnapshots: SearchSnapshotCache;
-  analysisService: AnalysisService;
-  /** Persistence (articles, analyses). Defaults to in-memory. */
+  config: Config;
+  /** Persistence (articles, analyses, source status). */
   repositories: Repositories;
-  /** Search recency window in days (`SEARCH_MAX_AGE_DAYS`), applied to every source. */
-  searchMaxAgeDays: number;
+  llm: LlmClient;
+  extractor: ContentExtractor;
+  analysisService: AnalysisService;
+  searchService: SearchService;
+  ingestService: IngestService;
+  /** Release resources (database connections); called when the app closes. */
+  dispose: () => Promise<void>;
 }
 
-export interface BuildAppOptions extends Partial<AppDeps> {
+export interface BuildAppOptions extends ComposeOptions {
+  /** Defaults to `loadConfig({})`: full mock mode, independent of `process.env`. */
+  config?: Config;
   logger?: FastifyServerOptions['logger'];
-  /** Latency of the default mock analysis service (ignored when `analysisService` is given). */
-  mockLatencyMs?: number;
 }
 
 const errorBody = (code: string, message: string): ErrorResponse => ({ error: { code, message } });
 
-/** Fill in any dependency not provided with its mock / in-memory implementation. */
-export function createDefaultDeps(options: BuildAppOptions = {}): AppDeps {
-  const repositories = options.repositories ?? createInMemoryRepositories();
-  return {
-    repositories,
-    searchService: options.searchService ?? new MockSearchService(),
-    searchSnapshots: options.searchSnapshots ?? new SearchSnapshotCache(),
-    searchMaxAgeDays: options.searchMaxAgeDays ?? DEFAULT_SEARCH_MAX_AGE_DAYS,
-    analysisService:
-      options.analysisService ??
-      new MockAnalysisService(repositories, { latencyMs: options.mockLatencyMs }),
-  };
-}
-
+/**
+ * The Fastify app with every route under `/api`. Dependencies not given in `options` are built
+ * by `compose(config)`, so `buildApp()` is the app in full mock mode.
+ */
 export async function buildApp(options: BuildAppOptions = {}) {
-  const deps = createDefaultDeps(options);
-  const app = Fastify({ logger: options.logger ?? false });
+  const { config = loadConfig({}), logger, ...overrides } = options;
+  const deps = await compose(config, overrides);
+  const app = Fastify({ logger: logger ?? false });
+  app.addHook('onClose', async () => deps.dispose());
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -83,6 +80,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
       await api.register(healthRoutes, deps);
       await api.register(sourcesRoutes, deps);
       await api.register(searchRoutes, deps);
+      await api.register(feedRoutes, deps);
       await api.register(analysesRoutes, deps);
     },
     { prefix: '/api' },

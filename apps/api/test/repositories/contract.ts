@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
   AnalysisRecord,
+  ArticleSearchFilter,
   NewAnalysis,
   NewArticle,
   PageRequest,
@@ -11,7 +12,7 @@ import type {
 /**
  * Behaviour every `Repositories` implementation must have. Run it from a `*.test.ts` file:
  *
- *   runRepositoryContract('sqlite', async () => createSqliteRepositories(':memory:'));
+ *   runRepositoryContract('pglite', createTestRepositories);
  *
  * `makeRepos` is called before each test and must return empty, isolated repositories.
  */
@@ -49,9 +50,114 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
       });
 
       it('keeps nullable fields as null', async () => {
-        const input = newArticle('n', { publishedAt: null, snippet: null, contentText: null });
+        const input = newArticle('n', {
+          publishedAt: null,
+          snippet: null,
+          contentText: null,
+          contentStatus: null,
+        });
         const record = await repos.articles.upsertByNormalizedUrl(input);
         expect(await repos.articles.getById(record.id)).toEqual({ ...input, id: record.id });
+      });
+
+      it('insertManyIgnoreExisting inserts only new URLs and leaves existing rows untouched', async () => {
+        const existing = await repos.articles.upsertByNormalizedUrl(
+          newArticle('a', { contentText: 'Analyzed text.', contentStatus: 'full' }),
+        );
+        const inserted = await repos.articles.insertManyIgnoreExisting([
+          newArticle('a', { title: 'Re-ingested', contentText: null, contentStatus: null }),
+          newArticle('b', { contentText: null, contentStatus: null }),
+          newArticle('c', { contentText: null, contentStatus: null }),
+          newArticle('b', { title: 'Duplicate in batch', contentText: null, contentStatus: null }),
+        ]);
+        expect(inserted).toBe(2);
+        expect(await repos.articles.findByNormalizedUrl(url('a'))).toEqual(existing);
+        expect((await repos.articles.findByNormalizedUrl(url('b')))?.title).toBe('Title b');
+        expect(await repos.articles.findByNormalizedUrl(url('c'))).not.toBeNull();
+        expect(await repos.articles.insertManyIgnoreExisting([])).toBe(0);
+      });
+
+      it('search: newest first by sortAt, within the window, every term in title or snippet', async () => {
+        const add = (slug: string, minute: number, title: string, snippet: string | null = null) =>
+          repos.articles.upsertByNormalizedUrl(
+            newArticle(slug, { title, snippet, sortAt: at(minute), publishedAt: at(minute) }),
+          );
+        const old = await add('old', 1, 'Solar farm opens');
+        const solar = await add('solar', 5, 'Solar panels', 'Prices for SOLAR power fall.');
+        const storm = await add('storm', 9, 'Storm hits coast', 'Solar farm damaged.');
+        const other = await add('other', 7, 'Budget day');
+
+        const ids = async (filter: ArticleSearchFilter) =>
+          (await repos.articles.search(filter, { limit: 50 })).items.map((a) => a.id);
+
+        expect(await ids({ since: at(0) })).toEqual([storm.id, other.id, solar.id, old.id]);
+        expect(await ids({ q: '', since: at(0) })).toEqual([storm.id, other.id, solar.id, old.id]);
+        expect(await ids({ since: at(5) })).toEqual([storm.id, other.id, solar.id]); // inclusive
+        expect(await ids({ q: 'solar', since: at(0) })).toEqual([storm.id, solar.id, old.id]);
+        expect(await ids({ q: 'solar', since: at(2) })).toEqual([storm.id, solar.id]);
+        expect(await ids({ q: 'solar farm', since: at(0) })).toEqual([storm.id, old.id]);
+        expect(await ids({ q: 'nothing matches', since: at(0) })).toEqual([]);
+
+        const paged = await collect((page) => repos.articles.search({ since: at(0) }, page), 3);
+        expect(paged.map((a) => a.id)).toEqual([storm.id, other.id, solar.id, old.id]);
+      });
+
+      it('search pages with a keyset: ties on sortAt broken by id, no overlap', async () => {
+        for (const [i, minute] of [1, 2, 2, 2, 3, 3, 4].entries()) {
+          await repos.articles.upsertByNormalizedUrl(newArticle(`p${i}`, { sortAt: at(minute) }));
+        }
+        const all = (await repos.articles.search({ since: at(0) }, { limit: 50 })).items;
+        expect(all).toHaveLength(7);
+        for (const limit of [1, 2, 3, 7]) {
+          const paged = await collect(
+            (page) => repos.articles.search({ since: at(0) }, page),
+            limit,
+          );
+          expect(paged.map((a) => a.id)).toEqual(all.map((a) => a.id));
+        }
+      });
+
+      it('pruneUnanalyzed deletes old articles without an analysis', async () => {
+        const oldAnalyzed = await analyzed(repos, 'old-analyzed', { article: { sortAt: at(1) } });
+        await repos.articles.upsertByNormalizedUrl(newArticle('old', { sortAt: at(1) }));
+        await repos.articles.upsertByNormalizedUrl(newArticle('edge', { sortAt: at(5) }));
+        await repos.articles.upsertByNormalizedUrl(newArticle('new', { sortAt: at(9) }));
+
+        expect(await repos.articles.pruneUnanalyzed(at(5))).toBe(1);
+        expect(await repos.articles.findByNormalizedUrl(url('old'))).toBeNull();
+        expect(await repos.articles.findByNormalizedUrl(url('edge'))).not.toBeNull(); // not before
+        expect(await repos.articles.findByNormalizedUrl(url('new'))).not.toBeNull();
+        expect(await repos.analyses.getById(oldAnalyzed.id)).not.toBeNull();
+        expect(await repos.articles.pruneUnanalyzed(at(5))).toBe(0);
+      });
+    });
+
+    describe('source status', () => {
+      it('is empty at first, then upserts one row per source', async () => {
+        expect(await repos.sourceStatus.list()).toEqual([]);
+        const ok = {
+          sourceId: 'bbc',
+          lastFetchedAt: at(1),
+          lastStatus: 'ok' as const,
+          lastItems: 12,
+          lastError: null,
+        };
+        await repos.sourceStatus.upsert(ok);
+        await repos.sourceStatus.upsert({ ...ok, sourceId: 'npr', lastItems: 3 });
+        const failed = {
+          ...ok,
+          lastFetchedAt: at(2),
+          lastStatus: 'error' as const,
+          lastItems: 0,
+          lastError: 'BBC timed out after 8s',
+        };
+        await repos.sourceStatus.upsert(failed);
+
+        const rows = await repos.sourceStatus.list();
+        expect(rows.sort((a, b) => a.sourceId.localeCompare(b.sourceId))).toEqual([
+          failed,
+          { ...ok, sourceId: 'npr', lastItems: 3 },
+        ]);
       });
     });
 
@@ -187,7 +293,7 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
         expect((await repos.analyses.getById(result.id))?.analysis).toEqual(result);
       });
 
-      it('rolls back writes to both stores when fn throws', async () => {
+      it('rolls back writes to every store when fn throws', async () => {
         const kept = await repos.articles.upsertByNormalizedUrl(newArticle('kept'));
 
         const boom = new Error('boom');
@@ -196,6 +302,13 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
             const article = await tx.articles.upsertByNormalizedUrl(newArticle('new'));
             await tx.articles.upsertByNormalizedUrl(newArticle('kept', { title: 'Changed' }));
             await tx.analyses.insertIfAbsent(newAnalysis(article.id));
+            await tx.sourceStatus.upsert({
+              sourceId: 'bbc',
+              lastFetchedAt: at(1),
+              lastStatus: 'ok',
+              lastItems: 1,
+              lastError: null,
+            });
             throw boom;
           }),
         ).rejects.toBe(boom);
@@ -204,6 +317,7 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
         expect(await repos.articles.findByNormalizedUrl(url('kept'))).toEqual(kept);
         expect((await repos.analyses.list({}, { limit: 50 })).items).toEqual([]);
         expect(await repos.analyses.findIdsByNormalizedUrls([url('new')])).toEqual(new Map());
+        expect(await repos.sourceStatus.list()).toEqual([]);
 
         // Still usable afterwards.
         await repos.transaction(async (tx) => {
@@ -230,6 +344,7 @@ function newArticle(slug: string, overrides: Partial<NewArticle> = {}): NewArtic
     sourceId: 'mock-wire',
     outlet: 'Example News',
     publishedAt: at(0),
+    sortAt: at(0),
     snippet: `Snippet ${slug}.`,
     contentText: `Content ${slug}.`,
     contentStatus: 'partial',

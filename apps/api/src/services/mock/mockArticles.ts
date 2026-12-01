@@ -1,7 +1,8 @@
-import type { ArticleRef, SourceSummary } from '@news-insight/shared';
+import type { ArticleRef } from '@news-insight/shared';
+import type { SourceInfo } from '../../sources/types';
 
 /** Fictional sources and articles for offline development. All URLs are on example.com. */
-export const MOCK_SOURCES: SourceSummary[] = [
+export const MOCK_SOURCES: SourceInfo[] = [
   { id: 'mock-wire', name: 'Mock Newswire', enabled: true },
   { id: 'mock-fulltext', name: 'Mock Full-Text API', enabled: true },
   { id: 'mock-feed', name: 'Mock RSS Feed', enabled: true },

@@ -5,15 +5,20 @@ import type {
   HealthResponse,
   HistoryResponse,
   SearchResponse,
+  SourcesResponse,
 } from '@news-insight/shared';
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@news-insight/shared';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  RefreshResponseSchema,
+  SourcesResponseSchema,
+} from '@news-insight/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { normalizeUrl } from '../src/lib/url';
-import { createInMemoryRepositories } from '../src/repositories/inMemory';
 import type { Repositories } from '../src/repositories/types';
-import { SearchSnapshotCache } from '../src/services/searchSnapshotCache';
+import { createTestRepositories } from './helpers/repos';
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 
@@ -29,15 +34,9 @@ const article = (overrides: Partial<ArticleRef> = {}): ArticleRef => ({
 
 describe('API (mock services)', () => {
   let app: App;
-  /** Clock for the search snapshot cache, so tests can expire snapshots. */
-  let nowMs: number;
 
   beforeEach(async () => {
-    nowMs = Date.now();
-    app = await buildApp({
-      mockLatencyMs: 0,
-      searchSnapshots: new SearchSnapshotCache({ ttlMs: 5 * 60_000, now: () => nowMs }),
-    });
+    app = await buildApp({ mockLatencyMs: 0 });
   });
   afterEach(async () => {
     await app.close();
@@ -158,22 +157,33 @@ describe('API (mock services)', () => {
     expect(second.warnings).toEqual([]);
   });
 
-  it('GET /api/search returns 410 for an expired cursor and 400 for a malformed one', async () => {
+  it('GET /api/search cursors are stateless: reusable and valid on another app instance', async () => {
     const first = await searchPage('/api/search');
-    nowMs += 5 * 60_000 + 1;
-    const expired = await app.inject(`/api/search?cursor=${first.nextCursor}`);
-    expect(expired.statusCode).toBe(410);
-    expect(expired.json<ErrorResponse>().error.code).toBe('CURSOR_EXPIRED');
+    const second = await searchPage(`/api/search?cursor=${first.nextCursor}`);
+    const again = await searchPage(`/api/search?cursor=${first.nextCursor}`);
+    expect(again.results.map((r) => r.url)).toEqual(second.results.map((r) => r.url));
 
-    const unknown = Buffer.from(
-      JSON.stringify({ searchId: 'nope', offset: DEFAULT_PAGE_SIZE }),
-    ).toString('base64url');
-    expect((await app.inject(`/api/search?cursor=${unknown}`)).statusCode).toBe(410);
+    const other = await buildApp({ mockLatencyMs: 0 });
+    try {
+      const res = await other.inject(`/api/search?cursor=${first.nextCursor}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json<SearchResponse>().results.map((r) => r.url)).toEqual(
+        second.results.map((r) => r.url),
+      );
+    } finally {
+      await other.close();
+    }
+  });
 
-    const malformed = await app.inject('/api/search?cursor=not-a-cursor');
-    expect(malformed.statusCode).toBe(400);
-    expect(malformed.json<ErrorResponse>().error.code).toBe('INVALID_CURSOR');
-
+  it('GET /api/search rejects malformed cursors and limits with 400', async () => {
+    for (const cursor of [
+      'not-a-cursor',
+      Buffer.from(JSON.stringify({ searchId: 'old-snapshot', offset: 10 })).toString('base64url'),
+    ]) {
+      const res = await app.inject(`/api/search?cursor=${cursor}`);
+      expect(res.statusCode).toBe(400);
+      expect(res.json<ErrorResponse>().error.code).toBe('INVALID_CURSOR');
+    }
     expect((await app.inject(`/api/search?limit=${MAX_PAGE_SIZE + 1}`)).statusCode).toBe(400);
   });
 
@@ -299,7 +309,7 @@ describe('API (mock services)', () => {
     expect(unknown.json<ErrorResponse>().error.code).toBe('NOT_FOUND');
   });
 
-  it('flags reflect the current state on later pages of a snapshot', async () => {
+  it('flags reflect the current state on later pages', async () => {
     const first = await searchPage('/api/search');
     const second = await searchPage(`/api/search?cursor=${first.nextCursor}`);
     const target = second.results[0]!;
@@ -312,7 +322,7 @@ describe('API (mock services)', () => {
 
 describe('repositories option', () => {
   it('persists through the given repositories (shared across app instances)', async () => {
-    const repositories = createInMemoryRepositories();
+    const repositories = await createTestRepositories();
     const first = await buildApp({ repositories, mockLatencyMs: 0 });
     const second = await buildApp({ repositories, mockLatencyMs: 0 });
     try {
@@ -338,7 +348,7 @@ describe('repositories option', () => {
   });
 
   it('rolls back the article when saving the analysis fails', async () => {
-    const repositories = createInMemoryRepositories();
+    const repositories = await createTestRepositories();
     // Fails after `fn` has written the article and analysis, like a failing COMMIT would.
     const failing: Repositories = {
       ...repositories,
@@ -365,7 +375,7 @@ describe('repositories option', () => {
 
 describe('search recency window (SEARCH_MAX_AGE_DAYS)', () => {
   it('excludes articles older than the configured window from every source', async () => {
-    const app = await buildApp({ searchMaxAgeDays: 2 });
+    const app = await buildApp({ config: loadConfig({ SEARCH_MAX_AGE_DAYS: '2' }) });
     try {
       const startedAt = Date.now();
       const res = await app.inject('/api/search?limit=50');
@@ -400,5 +410,136 @@ describe('search recency window (SEARCH_MAX_AGE_DAYS)', () => {
     expect(loadConfig({ SEARCH_MAX_AGE_DAYS: '7' }).SEARCH_MAX_AGE_DAYS).toBe(7);
     expect(() => loadConfig({ SEARCH_MAX_AGE_DAYS: '0' })).toThrow(/SEARCH_MAX_AGE_DAYS/);
     expect(() => loadConfig({ SEARCH_MAX_AGE_DAYS: '366' })).toThrow(/SEARCH_MAX_AGE_DAYS/);
+  });
+});
+
+describe('sources and feed refresh (contract stubs)', () => {
+  let app: App;
+  beforeEach(async () => {
+    app = await buildApp({ mockLatencyMs: 0 });
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('GET /api/sources lists every source with its (never fetched) status', async () => {
+    const res = await app.inject('/api/sources');
+    expect(res.statusCode).toBe(200);
+    const body = SourcesResponseSchema.parse(res.json<SourcesResponse>());
+    expect(body.sources.length).toBeGreaterThan(0);
+    for (const source of body.sources) {
+      expect(source.status).toEqual({
+        lastFetchedAt: null,
+        lastStatus: null,
+        lastItems: null,
+        lastError: null,
+      });
+    }
+  });
+
+  it('GET /api/sources reports the stored source_status', async () => {
+    const repositories = await createTestRepositories();
+    const withStatus = await buildApp({ repositories });
+    try {
+      const { sources } = (await withStatus.inject('/api/sources')).json<SourcesResponse>();
+      const id = sources[0]!.id;
+      const status = {
+        lastFetchedAt: new Date().toISOString(),
+        lastStatus: 'error' as const,
+        lastItems: 0,
+        lastError: 'Timed out',
+      };
+      await repositories.sourceStatus.upsert({ sourceId: id, ...status });
+      const after = (await withStatus.inject('/api/sources')).json<SourcesResponse>();
+      expect(after.sources.find((s) => s.id === id)?.status).toEqual(status);
+    } finally {
+      await withStatus.close();
+    }
+  });
+
+  it('POST /api/feed/refresh and GET /api/cron/refresh are 501 stubs with the error shape', async () => {
+    for (const [method, url] of [
+      ['POST', '/api/feed/refresh'],
+      ['GET', '/api/cron/refresh'],
+    ] as const) {
+      const res = await app.inject({ method, url });
+      expect(res.statusCode).toBe(501);
+      expect(res.json<ErrorResponse>().error.code).toBe('NOT_IMPLEMENTED');
+    }
+    // The response contract M-API implements.
+    expect(
+      RefreshResponseSchema.safeParse({
+        sources: [
+          { id: 'bbc', status: 'ok', items: 12 },
+          { id: 'npr', status: 'skipped', items: 0 },
+          { id: 'gnews', status: 'error', items: 0, error: 'GNews daily limit reached' },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe('config (SPEC §6)', () => {
+  it('defaults to full mock mode', () => {
+    expect(loadConfig({})).toMatchObject({
+      PORT: 3001,
+      LLM_PROVIDER: 'mock',
+      EXTRACTOR: 'mock',
+      MOCK_SOURCES: true,
+      REFRESH_COOLDOWN_MIN: 15,
+      SEARCH_MIN_RESULTS: 10,
+      SEARCH_MAX_AGE_DAYS: 30,
+      LLM_MAX_INPUT_CHARS: 24_000,
+      MIN_FULLTEXT_CHARS: 1_200,
+    });
+    const config = loadConfig({});
+    for (const key of [
+      'DATABASE_URL',
+      'OPENAI_API_KEY',
+      'OPENAI_MODEL',
+      'GNEWS_API_KEY',
+      'CRON_SECRET',
+    ] as const) {
+      expect(config[key]).toBeUndefined();
+    }
+  });
+
+  it('treats empty values as unset', () => {
+    const config = loadConfig({ MOCK_SOURCES: '', LLM_PROVIDER: '', CRON_SECRET: '', PORT: '' });
+    expect(config).toMatchObject({ MOCK_SOURCES: true, LLM_PROVIDER: 'mock', PORT: 3001 });
+    expect(config.CRON_SECRET).toBeUndefined();
+  });
+
+  it('switches to real implementations through env', () => {
+    const config = loadConfig({
+      LLM_PROVIDER: 'openai',
+      OPENAI_API_KEY: 'test-key',
+      OPENAI_MODEL: 'test-model',
+      EXTRACTOR: 'readability',
+      MOCK_SOURCES: 'false',
+      DATABASE_URL: 'postgres://localhost/test',
+    });
+    expect(config).toMatchObject({
+      LLM_PROVIDER: 'openai',
+      EXTRACTOR: 'readability',
+      MOCK_SOURCES: false,
+    });
+  });
+
+  it('rejects invalid values without echoing secrets', () => {
+    expect(() => loadConfig({ LLM_PROVIDER: 'anthropic' })).toThrow(/LLM_PROVIDER/);
+    expect(() => loadConfig({ EXTRACTOR: 'magic' })).toThrow(/EXTRACTOR/);
+    expect(() => loadConfig({ REFRESH_COOLDOWN_MIN: '-1' })).toThrow(/REFRESH_COOLDOWN_MIN/);
+    expect(() => loadConfig({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'm' })).toThrow(
+      /OPENAI_API_KEY is required/,
+    );
+    let message = '';
+    try {
+      loadConfig({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-should-not-leak' });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/OPENAI_MODEL is required/);
+    expect(message).not.toContain('sk-should-not-leak');
   });
 });

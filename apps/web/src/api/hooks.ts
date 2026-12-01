@@ -7,8 +7,7 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { api, isCursorExpired } from './client';
+import { api } from './client';
 
 export type HistoryFilter = Pick<HistoryQuery, 'q' | 'sentiment' | 'sourceId'>;
 export interface SearchCriteria {
@@ -32,28 +31,13 @@ export function useSources() {
   return useQuery({ queryKey: queryKeys.sources, queryFn: api.sources, staleTime: Infinity });
 }
 
-/**
- * Search results or, with an empty `q`, the latest feed. Pages come from a server-side snapshot;
- * if it has expired (410) the search restarts from page 1 and `restarted` becomes true.
- */
+/** Search results or, with an empty `q`, the latest feed. Cursors are stateless (never expire). */
 export function useSearchFeed({ q }: SearchCriteria) {
-  const queryClient = useQueryClient();
-  const query = useInfiniteQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.search({ q }),
     queryFn: ({ pageParam, signal }) => api.search({ q, cursor: pageParam }, signal),
     ...cursorPaging,
   });
-
-  const [restartedFor, setRestartedFor] = useState<string | null>(null);
-  const expired = isCursorExpired(query.error);
-  useEffect(() => {
-    if (!expired) return;
-    void queryClient
-      .resetQueries({ queryKey: queryKeys.search({ q }), exact: true })
-      .then(() => setRestartedFor(q));
-  }, [expired, queryClient, q]);
-
-  return { query, restarted: restartedFor === q };
 }
 
 export function useHistory(filter: HistoryFilter) {

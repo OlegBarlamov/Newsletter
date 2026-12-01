@@ -1,33 +1,22 @@
 import { buildApp } from './app';
+import { compose } from './compose';
 import { loadConfig } from './config';
-import { MockSearchService } from './services/mock/mockSearchService';
-import type { SearchService } from './services/searchService';
-import { SourceAggregator } from './sources/aggregator';
-import { loadSourcesConfig } from './sources/config';
-import { createSourceRegistry } from './sources/registry';
 
 const config = loadConfig();
 
-// Real sources from config/sources.json, or offline fixtures with MOCK_SOURCES=true.
-let searchService: SearchService;
-let sourceWarnings: string[] = [];
-if (config.MOCK_SOURCES) {
-  searchService = new MockSearchService();
-} else {
-  const sourcesConfig = loadSourcesConfig({ path: config.SOURCES_CONFIG });
-  sourceWarnings = sourcesConfig.warnings;
-  searchService = new SourceAggregator(createSourceRegistry(sourcesConfig), sourcesConfig.search, {
-    onUnexpectedError: (sourceId, err) => app.log.warn({ err, sourceId }, 'News source failed'),
-  });
-}
-
-const app = await buildApp({
-  logger: { level: 'info' },
-  searchMaxAgeDays: config.SEARCH_MAX_AGE_DAYS,
-  searchService,
+const { warnings, ...deps } = await compose(config, {
+  onSourceError: (sourceId, err) => app.log.warn({ err, sourceId }, 'News source failed'),
 });
-app.log.info(config.MOCK_SOURCES ? 'Using mock news sources' : 'Using news sources from config');
-for (const warning of sourceWarnings) app.log.warn(warning);
+const app = await buildApp({ ...deps, logger: { level: 'info' } });
+app.log.info(
+  {
+    llm: config.LLM_PROVIDER,
+    extractor: config.EXTRACTOR,
+    mockSources: config.MOCK_SOURCES,
+  },
+  'Configuration',
+);
+for (const warning of warnings) app.log.warn(warning);
 
 const shutdown = async (signal: string) => {
   app.log.info(`${signal} received, shutting down`);

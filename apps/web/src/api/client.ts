@@ -96,6 +96,3 @@ export const api = {
   analysis: (id: string, signal?: AbortSignal) =>
     request(AnalysisSchema, `/analyses/${encodeURIComponent(id)}`, { signal }),
 };
-
-export const isCursorExpired = (error: unknown) =>
-  error instanceof ApiRequestError && error.status === 410;

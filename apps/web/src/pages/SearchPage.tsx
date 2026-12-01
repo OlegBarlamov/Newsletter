@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { isCursorExpired } from '../api/client';
 import { useSearchFeed } from '../api/hooks';
 import { ArticleCard } from '../components/ArticleCard';
 import { Button } from '../components/Button';
@@ -27,7 +26,7 @@ export function SearchPage() {
     setDraft(q);
   }
 
-  const { query: feed, restarted } = useSearchFeed({ q });
+  const feed = useSearchFeed({ q });
   const pages = feed.data?.pages ?? [];
   const results = pages.flatMap((p) => p.results);
   const warnings = pages[0]?.warnings ?? [];
@@ -89,10 +88,6 @@ export function SearchPage() {
         )}
       </div>
 
-      {restarted && (
-        <Notice>The previous results had expired, so the search was refreshed from the top.</Notice>
-      )}
-
       {feed.isPending ? (
         <ArticleListSkeleton label={q ? 'Searching sources…' : 'Loading top stories…'} />
       ) : feed.isError && !feed.data ? (
@@ -122,7 +117,7 @@ export function SearchPage() {
               {results.map((r) => (
                 <ArticleCard key={r.url} article={r} analysisId={r.analysisId} />
               ))}
-              {feed.isFetchNextPageError && !isCursorExpired(feed.error) ? (
+              {feed.isFetchNextPageError ? (
                 <ErrorState
                   title="Could not load more articles"
                   error={feed.error}

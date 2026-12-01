@@ -42,7 +42,7 @@ export const SentimentSchema = z.object({
 });
 export type Sentiment = z.infer<typeof SentimentSchema>;
 
-/** The structured output the LLM must produce (SPEC §5). */
+/** The structured output the LLM must produce (SPEC §3). */
 export const AnalysisOutputSchema = z.object({
   tldr: z.string().trim().min(1),
   keyPoints: z.array(z.string().trim().min(1)).min(3).max(5),
@@ -75,7 +75,7 @@ export const AnalysisIdParamsSchema = z.object({ id: z.string().min(1).max(100) 
 export type AnalysisIdParams = z.infer<typeof AnalysisIdParamsSchema>;
 
 // ---------------------------------------------------------------------------
-// Pagination ("Load more", SPEC §4 / §6)
+// Pagination ("Load more"): stateless keyset cursors (SPEC §2)
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_PAGE_SIZE = 10;
@@ -108,7 +108,7 @@ export const SearchQuerySchema = PaginationQuerySchema.extend({
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
-/** Flags are looked up by normalized URL for each page. */
+/** `analysisId` is looked up by normalized URL for each page, so it reflects the current state. */
 export const SearchResultSchema = ArticleRefSchema.extend({
   /** Present when this article has already been analyzed. */
   analysisId: z.string().optional(),
@@ -121,9 +121,14 @@ export const SearchWarningSchema = z.object({
 });
 export type SearchWarning = z.infer<typeof SearchWarningSchema>;
 
+/**
+ * One page of search results (SPEC §5). Paging is stateless: `nextCursor` encodes the keyset
+ * position (`sortAt`, `id`) of the last item, so a cursor never expires and stays valid across
+ * server instances. An unreadable cursor is a 400 `INVALID_CURSOR`.
+ */
 export const SearchResponseSchema = z.object({
   results: z.array(SearchResultSchema),
-  /** Only returned with the first page. */
+  /** Source problems (failures, quota). Only returned with the first page; later pages send `[]`. */
   warnings: z.array(SearchWarningSchema),
   nextCursor: NextCursorSchema,
 });
@@ -150,10 +155,28 @@ export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
 // Sources & health
 // ---------------------------------------------------------------------------
 
+/** Outcome of the last fetch of a source by ingestion (`skipped` = within the cooldown). */
+export const SourceFetchStatusSchema = z.enum(['ok', 'error', 'skipped']);
+export type SourceFetchStatus = z.infer<typeof SourceFetchStatusSchema>;
+
+/** Ingestion state of a source (`source_status` row). Every field is null until it is fetched once. */
+export const SourceStatusSchema = z.object({
+  /** When the source was last fetched (ISO 8601); drives "Updated X ago" and the cooldown. */
+  lastFetchedAt: z.iso.datetime({ offset: true }).nullable(),
+  lastStatus: SourceFetchStatusSchema.nullable(),
+  /** Number of items the last fetch returned. */
+  lastItems: z.number().int().min(0).nullable(),
+  /** User-safe error message of the last failed fetch. */
+  lastError: z.string().nullable(),
+});
+export type SourceStatus = z.infer<typeof SourceStatusSchema>;
+
 export const SourceSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** False when the source is configured but disabled (e.g. its API key is missing). */
   enabled: z.boolean(),
+  status: SourceStatusSchema,
 });
 export type SourceSummary = z.infer<typeof SourceSummarySchema>;
 
@@ -171,8 +194,53 @@ export const HealthResponseSchema = z.object({
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// Feed refresh (POST /api/feed/refresh, GET /api/cron/refresh)
+// ---------------------------------------------------------------------------
+
+/** Per-source result of one refresh. `skipped` means the source is within its cooldown. */
+export const RefreshSourceResultSchema = z.object({
+  id: z.string(),
+  status: SourceFetchStatusSchema,
+  /** Items fetched from the source (0 when skipped or failed). */
+  items: z.number().int().min(0),
+  /** User-safe message, present when `status` is `error`. */
+  error: z.string().optional(),
+});
+export type RefreshSourceResult = z.infer<typeof RefreshSourceResultSchema>;
+
+export const RefreshResponseSchema = z.object({
+  sources: z.array(RefreshSourceResultSchema),
+});
+export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
+
+/**
+ * Error codes the API returns, with their HTTP status (SPEC §3, §5). `code` in the response is
+ * typed as a plain string so clients tolerate codes added later (and framework codes).
+ */
+export const ERROR_STATUS = {
+  VALIDATION_ERROR: 400,
+  INVALID_CURSOR: 400,
+  UNAUTHORIZED: 401,
+  NOT_FOUND: 404,
+  /** No usable article content (no text and no snippet). */
+  NO_CONTENT: 422,
+  /** Per-IP rate limit on `POST /api/analyses`. */
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+  NOT_IMPLEMENTED: 501,
+  /** The LLM output is still invalid after one retry. */
+  LLM_INVALID_OUTPUT: 502,
+  /** LLM quota exhausted or rate-limited upstream. */
+  LLM_UNAVAILABLE: 503,
+  LLM_TIMEOUT: 504,
+} as const;
+export type ErrorCode = keyof typeof ERROR_STATUS;
+
+export const ErrorCodeSchema = z.enum(Object.keys(ERROR_STATUS) as [ErrorCode, ...ErrorCode[]]);
 
 export const ErrorResponseSchema = z.object({
   error: z.object({

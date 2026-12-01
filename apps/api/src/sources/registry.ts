@@ -1,9 +1,8 @@
-import type { SourceSummary } from '@news-insight/shared';
 import type { SourceConfig, SourcesConfig } from './config';
 import { createGuardianSource } from './guardian/guardianSource';
 import type { FetchFn } from './http';
 import { createRssSource } from './rss/rssSource';
-import type { NewsSource } from './types';
+import type { NewsSource, SourceInfo } from './types';
 
 export interface SourceDeps {
   fetch?: FetchFn;
@@ -26,7 +25,7 @@ export interface SourceRegistry {
   /** Instances of the enabled sources. */
   sources: NewsSource[];
   /** Every configured source, for `GET /api/sources`; `enabled` is false when its key is missing. */
-  summaries: SourceSummary[];
+  summaries: SourceInfo[];
 }
 
 export function createSourceRegistry(

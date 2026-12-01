@@ -1,4 +1,7 @@
-import type { ArticleRef } from '@news-insight/shared';
+import type { ArticleRef, SourceSummary } from '@news-insight/shared';
+
+/** A configured source as listed by `/api/sources`, before its ingestion status is attached. */
+export type SourceInfo = Pick<SourceSummary, 'id' | 'name' | 'enabled'>;
 
 export interface SourceQuery {
   /** Keywords; an empty string means "latest feed" (no keyword filter). */

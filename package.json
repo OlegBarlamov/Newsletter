@@ -16,10 +16,15 @@
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:generate": "npm run db:generate -w @news-insight/api",
+    "db:migrate": "npm run db:migrate -w @news-insight/api",
+    "vercel-build": "npm run db:migrate && npm run build -w @news-insight/web",
+    "e2e": "playwright test --pass-with-no-tests"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "concurrently": "^10.0.7",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",

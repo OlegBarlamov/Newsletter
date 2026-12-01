@@ -6,9 +6,6 @@ export const healthRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) =>
   app.get('/health', { schema: { response: { 200: HealthResponseSchema } } }, async () => ({
     status: 'ok' as const,
     llm: deps.analysisService.llm,
-    sources: deps.searchService
-      .listSources()
-      .filter((s) => s.enabled)
-      .map((s) => s.id),
+    sources: (await deps.ingestService.status()).filter((s) => s.enabled).map((s) => s.id),
   }));
 };
