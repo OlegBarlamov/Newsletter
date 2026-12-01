@@ -67,7 +67,7 @@ Errors share one shape: `{ error: { code, message } }`.
 | `GNEWS_API_KEY`       |                | required when `NEWS_SOURCE=gnews`               |
 | `LLM_MAX_INPUT_CHARS` | `24000`        | article text sent to the LLM is capped here     |
 | `MIN_FULLTEXT_CHARS`  | `1200`         | shorter extracted text counts as partial        |
-| `MOCK_LATENCY_MS`     |                | simulated delay in mock mode                    |
+| `MOCK_LATENCY_MS`     | `500`          | simulated delay in mock mode                    |
 | `PORT`                | `3001`         | API port                                        |
 
 ## Deploy (Vercel)
@@ -82,7 +82,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## Adding a news source
 
-Write an adapter in `apps/api/src/sources/` that implements `NewsSource` (`latest` and `search`), then add one line to pick it for its `NEWS_SOURCE` value.
+Write an adapter in `apps/api/src/sources/` that implements `NewsSource` (`latest` and `search`), then add its value to the `NEWS_SOURCE` enum in `apps/api/src/config.ts` and one `case` in `createNewsSource` (`apps/api/src/sources/index.ts`).
 
 ## Layout
 
