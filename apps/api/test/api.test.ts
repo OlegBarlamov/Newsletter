@@ -86,22 +86,32 @@ describe('API smoke tests (mock mode)', () => {
     expect(cached).toBe(false);
     expect(analysis.contentStatus).toBe('full');
     expect(analysis.article.url).toBe(article.url);
-    expect(analysis.keyPoints.length).toBeGreaterThanOrEqual(3);
+    expect(analysis.result?.keyPoints.length).toBeGreaterThanOrEqual(3);
+    expect(analysis.result?.llmProvider).toBe('mock');
 
     const again = (await analyze(article)).json<AnalyzeResponse>();
     expect(again).toEqual({ analysis, cached: true });
   });
 
-  it('marks a /paywall/ article as paywalled', async () => {
+  it('stores a /paywall/ article as paywalled without calling the LLM', async () => {
     const res = await analyze(await headline('/paywall/'));
-    expect(res.json<AnalyzeResponse>().analysis.contentStatus).toBe('paywalled');
+    expect(res.statusCode).toBe(200);
+    const { analysis } = res.json<AnalyzeResponse>();
+    expect(analysis.contentStatus).toBe('paywalled');
+    expect(analysis.result).toBeNull();
   });
 
-  it('fails with 422 NO_CONTENT for an article without a snippet', async () => {
+  it('stores an unreadable article as failed, and tries it again on the next analyze', async () => {
     const article = (await topHeadlines()).find((a) => a.snippet === null)!;
-    const res = await analyze(article);
-    expect(res.statusCode).toBe(422);
-    expect(res.json<ErrorResponse>().error.code).toBe('NO_CONTENT');
+    const first = (await analyze(article)).json<AnalyzeResponse>();
+    expect(first.analysis).toMatchObject({ contentStatus: 'failed', result: null });
+    expect(first.cached).toBe(false);
+
+    // No result yet, so it is not cached: the same record is tried again (and still fails here).
+    const again = (await analyze(article)).json<AnalyzeResponse>();
+    expect(again.cached).toBe(false);
+    expect(again.analysis.id).toBe(first.analysis.id);
+    expect((await get('/api/analyses')).json<HistoryResponse>().items).toHaveLength(1);
   });
 
   it('fails with 503 LLM_UNAVAILABLE for an /llm-error/ article and stores nothing', async () => {
@@ -142,6 +152,7 @@ describe('API smoke tests (mock mode)', () => {
 
   it('flags analyzed articles in search results', async () => {
     const article = await normalArticle();
+    await analyze(await headline('/paywall/')); // stored without a result: not flagged
     const { analysis } = (await analyze(article)).json<AnalyzeResponse>();
     const results = await topHeadlines();
     expect(results.find((a) => a.url === article.url)?.analysisId).toBe(analysis.id);

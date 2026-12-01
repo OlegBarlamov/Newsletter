@@ -1,13 +1,17 @@
 import type { Analysis, ContentStatus, SentimentLabel } from '@news-insight/shared';
+import type { ReactNode } from 'react';
 import { formatDateTime } from '../lib/format';
 import { ContentStatusBadge, SentimentBadge } from './Badges';
 import { ExternalLink } from './ExternalLink';
 
-const CONTENT_NOTES: Record<ContentStatus, string | null> = {
-  full: null,
-  partial: 'Only part of the article was available — the summary may be incomplete.',
-  paywalled: 'The article is paywalled — only the snippet was analyzed.',
-  failed: 'The article text could not be extracted — the summary may be incomplete.',
+/** Why an article was not summarized (`result` is null). The LLM only gets the full text. */
+const NOT_ANALYZED: Record<ContentStatus, string> = {
+  full: 'This article has not been summarized.',
+  partial:
+    'Only a short part of the article could be read, so it was not summarized: a summary of a fragment would be misleading.',
+  paywalled:
+    'This article is behind a paywall, so it was not summarized. You can read it on the publisher’s site.',
+  failed: 'The article page could not be read, so it was not summarized. You can try again later.',
 };
 
 const BAR_COLORS: Record<SentimentLabel, string> = {
@@ -49,16 +53,36 @@ function SentimentScoreBar({ score, label }: { score: number; label: SentimentLa
   );
 }
 
-/** Summary + sentiment for one article. All text is rendered as plain text. */
-export function AnalysisPanel({ analysis }: { analysis: Analysis }) {
-  const { sentiment } = analysis;
-  const contentNote = CONTENT_NOTES[analysis.contentStatus];
+/**
+ * Summary + sentiment for one article, or why there is none. All text is rendered as plain text.
+ * `action` (e.g. a "Try again" button) is shown when the article was not summarized.
+ */
+export function AnalysisPanel({ analysis, action }: { analysis: Analysis; action?: ReactNode }) {
+  const { result } = analysis;
+  if (!result) {
+    return (
+      <section aria-label="Analysis" className="space-y-3 text-sm">
+        <ContentStatusBadge status={analysis.contentStatus} truncated={false} />
+        <p className="text-slate-700">{NOT_ANALYZED[analysis.contentStatus]}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
+          <span>
+            checked <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time>
+          </span>
+          <span className="flex items-center gap-3">
+            {action}
+            <ExternalLink href={analysis.article.url}>Original article</ExternalLink>
+          </span>
+        </div>
+      </section>
+    );
+  }
+
+  const { sentiment } = result;
   return (
     <section aria-label="Analysis" className="space-y-4 text-sm">
       <div className="space-y-1">
-        <ContentStatusBadge status={analysis.contentStatus} truncated={analysis.inputTruncated} />
-        {contentNote && <p className="text-xs text-slate-500">{contentNote}</p>}
-        {analysis.inputTruncated && (
+        <ContentStatusBadge status={analysis.contentStatus} truncated={result.inputTruncated} />
+        {result.inputTruncated && (
           <p className="text-xs text-slate-500">
             The article was long, so only its first part was analyzed.
           </p>
@@ -67,13 +91,13 @@ export function AnalysisPanel({ analysis }: { analysis: Analysis }) {
 
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">TL;DR</h3>
-        <p className="mt-1 text-base text-slate-900">{analysis.tldr}</p>
+        <p className="mt-1 text-base text-slate-900">{result.tldr}</p>
       </div>
 
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Key points</h3>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-800">
-          {analysis.keyPoints.map((point, i) => (
+          {result.keyPoints.map((point, i) => (
             <li key={i}>{point}</li>
           ))}
         </ul>
@@ -90,7 +114,7 @@ export function AnalysisPanel({ analysis }: { analysis: Analysis }) {
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
         <span>
-          {analysis.llmProvider} · {analysis.llmModel} · analyzed{' '}
+          {result.llmProvider} · {result.llmModel} · analyzed{' '}
           <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time>
         </span>
         <ExternalLink href={analysis.article.url}>Original article</ExternalLink>

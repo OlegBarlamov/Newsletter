@@ -8,7 +8,7 @@ interface FixtureArticle {
   outlet: string;
   hoursAgo: number;
   title: string;
-  /** `null` = no snippet, so analyzing it fails with 422 NO_CONTENT. */
+  /** `null` = no snippet: the mock extractor treats the page as unreadable (`failed`). */
   snippet: string | null;
 }
 

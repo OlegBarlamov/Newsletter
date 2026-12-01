@@ -1,10 +1,9 @@
 import type { ArticleRef } from '@news-insight/shared';
-import { apiError } from '../lib/errors';
 import type { ContentExtractor, ExtractedContent } from './types';
 
 /**
  * Deterministic stand-in for fetching the page (`EXTRACTOR=mock`); never touches the network.
- * - no snippet: 422 `NO_CONTENT`
+ * - no snippet: `failed`, as if the page could not be read
  * - `/paywall/` in the URL path: `paywalled`, the snippet only
  * - otherwise: `full`, a synthetic body built from the title and snippet
  */
@@ -14,7 +13,7 @@ export class MockExtractor implements ContentExtractor {
 
   async extract({ url, title, snippet }: ArticleRef): Promise<ExtractedContent> {
     const text = snippet?.trim();
-    if (!text) throw apiError('NO_CONTENT', 'No usable article content could be extracted.');
+    if (!text) return { text: '', status: 'failed' };
     if (new URL(url).pathname.includes('/paywall/')) return { text, status: 'paywalled' };
 
     const paragraphs = [text];

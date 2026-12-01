@@ -45,6 +45,8 @@ export function useAnalyze() {
     mutationFn: (article: ArticleRef) => api.analyze(article),
     onSuccess: ({ analysis }, article) => {
       queryClient.setQueryData(['analyses', 'detail', analysis.id], analysis);
+      void queryClient.invalidateQueries({ queryKey: ['analyses', 'list'] });
+      if (!analysis.result) return; // not summarized: search results keep their "Analyze" button
       // Flag the article as analyzed in every cached search result that shows it.
       queryClient.setQueriesData<InfiniteData<SearchResponse>>({ queryKey: ['search'] }, (data) =>
         data
@@ -59,7 +61,6 @@ export function useAnalyze() {
             }
           : data,
       );
-      void queryClient.invalidateQueries({ queryKey: ['analyses', 'list'] });
     },
   });
 }

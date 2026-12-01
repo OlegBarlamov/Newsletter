@@ -1,12 +1,10 @@
-import type { AnalysisOutput, ContentStatus } from '@news-insight/shared';
+import type { AnalysisOutput } from '@news-insight/shared';
 
 export interface LlmInput {
   url: string;
   title: string;
-  /** Article text, already capped at `LLM_MAX_INPUT_CHARS` by the caller. Untrusted data. */
+  /** The full article text, already capped at `LLM_MAX_INPUT_CHARS` by the caller. Untrusted data. */
   text: string;
-  /** `partial` / `paywalled` tell the model not to infer beyond the given text. */
-  contentStatus: ContentStatus;
 }
 
 /**

@@ -1,14 +1,22 @@
-import type { AnalysisOutput, AnalyzeResponse, ArticleRef } from '@news-insight/shared';
+import type {
+  AnalysisOutput,
+  AnalysisResult,
+  AnalyzeResponse,
+  ArticleRef,
+} from '@news-insight/shared';
 import type { AppDeps } from '../app';
 import { apiError } from '../lib/errors';
 import { normalizeUrl } from '../lib/url';
 import { parseAnalysisOutput } from '../lib/validate';
 
 /**
- * The analyze flow: stored result for the normalized URL → extract the content (422 when there is
- * none) → cap the input → LLM → validate → save the article, then its analysis. Nothing is saved
- * when a step fails. If a concurrent request saved an analysis first, that one is returned with
- * `cached: true`.
+ * The analyze flow:
+ * 1. A stored analysis with a result for the same normalized URL is returned as is (`cached`).
+ * 2. Extract the article text.
+ * 3. Only when the full text is available: cap it, ask the LLM and check its output. A paywalled,
+ *    partial or unreadable article is stored with `result: null` and the LLM is not called, so the
+ *    UI can say why there is no summary. Analyzing it again later tries once more.
+ * 4. Save the article, then the analysis. Nothing is saved when the LLM step fails.
  */
 export async function analyzeArticle(
   deps: Pick<AppDeps, 'config' | 'repositories' | 'extractor' | 'llm'>,
@@ -20,25 +28,28 @@ export async function analyzeArticle(
 
   const existing = await articles.findByNormalizedUrl(urlNormalized);
   const stored = existing && (await analyses.findByArticleId(existing.id));
-  if (stored) return { analysis: stored, cached: true };
+  if (stored?.result) return { analysis: stored, cached: true };
 
   const content = await extractor.extract(article);
   const maxChars = config.LLM_MAX_INPUT_CHARS;
-  const inputTruncated = content.text.length > maxChars;
   const text = content.text.slice(0, maxChars);
 
-  const raw = await llm.analyze({
-    url: article.url,
-    title: article.title,
-    text,
-    contentStatus: content.status,
-  });
-  // Clients validate already; this keeps a misbehaving one from storing a broken analysis.
-  let output: AnalysisOutput;
-  try {
-    output = parseAnalysisOutput(raw);
-  } catch {
-    throw apiError('LLM_INVALID_OUTPUT', 'The AI provider returned an invalid analysis.');
+  let result: AnalysisResult | null = null;
+  if (content.status === 'full') {
+    const raw = await llm.analyze({ url: article.url, title: article.title, text });
+    // Clients check already; this keeps a misbehaving one from storing a broken analysis.
+    let output: AnalysisOutput;
+    try {
+      output = parseAnalysisOutput(raw);
+    } catch {
+      throw apiError('LLM_INVALID_OUTPUT', 'The AI provider returned an invalid analysis.');
+    }
+    result = {
+      ...output,
+      inputTruncated: content.text.length > maxChars,
+      llmProvider: llm.provider,
+      llmModel: llm.model,
+    };
   }
 
   const now = new Date().toISOString();
@@ -49,16 +60,10 @@ export async function analyzeArticle(
     contentStatus: content.status,
     fetchedAt: now,
   });
-  const { analysis, created } = await analyses.insertIfAbsent({
+  // If a concurrent request stored a result first, `save` returns that one (`created: false`).
+  const { analysis, created } = await analyses.save({
     articleId: saved.id,
-    tldr: output.tldr,
-    keyPoints: output.keyPoints,
-    sentimentLabel: output.sentiment.label,
-    sentimentScore: output.sentiment.score,
-    sentimentRationale: output.sentiment.rationale,
-    inputTruncated,
-    llmProvider: llm.provider,
-    llmModel: llm.model,
+    result,
     createdAt: now,
   });
   return { analysis, cached: !created };

@@ -20,7 +20,10 @@ export interface ArticleRef {
 }
 
 export const CONTENT_STATUSES = ['full', 'partial', 'paywalled', 'failed'] as const;
-/** How much of the article text the analysis was based on. */
+/**
+ * How much of the article text could be read: `full`, `partial` (only a short text), `paywalled`
+ * or `failed` (the page could not be read). Only `full` articles are sent to the LLM.
+ */
 export type ContentStatus = (typeof CONTENT_STATUSES)[number];
 
 // ---------------------------------------------------------------------------
@@ -45,23 +48,34 @@ export interface AnalysisOutput {
   sentiment: Sentiment;
 }
 
-/** A stored analysis: the LLM output plus the article and some metadata. */
-export interface Analysis extends AnalysisOutput {
-  id: string;
-  article: ArticleRef;
-  contentStatus: ContentStatus;
-  /** True when the article text was cut to `LLM_MAX_INPUT_CHARS` before the LLM saw it. */
+/** The LLM output plus how it was produced. */
+export interface AnalysisResult extends AnalysisOutput {
+  /** True when a long article was cut to `LLM_MAX_INPUT_CHARS` before the LLM saw it. */
   inputTruncated: boolean;
   llmProvider: string;
   llmModel: string;
+}
+
+/** A stored analysis of one article. */
+export interface Analysis {
+  id: string;
+  article: ArticleRef;
+  contentStatus: ContentStatus;
+  /**
+   * The summary and sentiment, or `null` when the full article text was not available
+   * (`contentStatus` is not `full`): then the LLM is not called at all.
+   */
+  result: AnalysisResult | null;
   /** ISO 8601 timestamp. */
   createdAt: string;
 }
 
-/** `POST /api/analyses` body is an `ArticleRef`. */
+/**
+ * `POST /api/analyses` body is an `ArticleRef`. A stored analysis with a result is returned as is
+ * (`cached: true`); one without a result is tried again, in case the page is readable now.
+ */
 export interface AnalyzeResponse {
   analysis: Analysis;
-  /** True when a stored analysis for the same URL was returned. */
   cached: boolean;
 }
 
@@ -104,6 +118,7 @@ export const HISTORY_MAX_LIMIT = 50;
 export interface HistoryQuery {
   /** Matches the article title or the TL;DR, case-insensitively. */
   q?: string;
+  /** Only analyses with a result have a sentiment. */
   sentiment?: SentimentLabel;
   offset: number;
   limit: number;
@@ -138,8 +153,6 @@ export interface HealthResponse {
 export const ERROR_STATUS = {
   VALIDATION_ERROR: 400,
   NOT_FOUND: 404,
-  /** No usable article content (no text and no snippet). */
-  NO_CONTENT: 422,
   /** Per-IP rate limit on `POST /api/analyses`. */
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,

@@ -1,18 +1,12 @@
-import type { Analysis, SentimentLabel } from '@news-insight/shared';
+import type { Analysis, AnalysisResult, SentimentLabel } from '@news-insight/shared';
 import type { ArticleRecord, InMemoryArticleRepository } from './articleRepository';
 
 /** `analyses` row: at most one per article. */
 export interface AnalysisRecord {
   id: string;
   articleId: string;
-  tldr: string;
-  keyPoints: string[];
-  sentimentLabel: SentimentLabel;
-  sentimentScore: number;
-  sentimentRationale: string;
-  inputTruncated: boolean;
-  llmProvider: string;
-  llmModel: string;
+  /** `null` when the full article text was not available, so the LLM was not called. */
+  result: AnalysisResult | null;
   /** ISO 8601. */
   createdAt: string;
 }
@@ -27,26 +21,22 @@ export interface AnalysisFilter {
 
 /** Reads return the API `Analysis` (the analysis joined with its article). */
 export interface AnalysisRepository {
-  /** Insert, or return the existing analysis for `articleId` unchanged (`created: false`). */
-  insertIfAbsent(analysis: NewAnalysis): Promise<{ analysis: Analysis; created: boolean }>;
+  /**
+   * Store the analysis for `articleId`. An existing row without a result is replaced (keeping its
+   * id); an existing row with a result is kept and returned unchanged (`created: false`).
+   */
+  save(analysis: NewAnalysis): Promise<{ analysis: Analysis; created: boolean }>;
   getById(id: string): Promise<Analysis | null>;
   findByArticleId(articleId: string): Promise<Analysis | null>;
   /** Newest first. */
   list(filter: AnalysisFilter, page: { offset: number; limit: number }): Promise<Analysis[]>;
-  /** Normalized URL -> analysis id, for the URLs that have been analyzed (search-result flags). */
+  /** Normalized URL -> analysis id, for the URLs that have an analysis with a result. */
   findIdsByNormalizedUrls(urlsNormalized: string[]): Promise<Map<string, string>>;
 }
 
 export function toAnalysis(analysis: AnalysisRecord, article: ArticleRecord): Analysis {
   return {
     id: analysis.id,
-    tldr: analysis.tldr,
-    keyPoints: analysis.keyPoints,
-    sentiment: {
-      label: analysis.sentimentLabel,
-      score: analysis.sentimentScore,
-      rationale: analysis.sentimentRationale,
-    },
     article: {
       url: article.url,
       title: article.title,
@@ -56,23 +46,28 @@ export function toAnalysis(analysis: AnalysisRecord, article: ArticleRecord): An
       snippet: article.snippet,
     },
     contentStatus: article.contentStatus,
-    inputTruncated: analysis.inputTruncated,
-    llmProvider: analysis.llmProvider,
-    llmModel: analysis.llmModel,
+    result: analysis.result,
     createdAt: analysis.createdAt,
   };
 }
 
 export class InMemoryAnalysisRepository implements AnalysisRepository {
-  /** In insertion order, i.e. oldest first. */
+  /** Oldest first. */
   private readonly rows: AnalysisRecord[] = [];
+  private nextId = 1;
 
   constructor(private readonly articles: InMemoryArticleRepository) {}
 
-  async insertIfAbsent(analysis: NewAnalysis) {
-    const existing = this.rows.find((a) => a.articleId === analysis.articleId);
-    if (existing) return { analysis: this.join(existing), created: false };
-    const record = { ...analysis, id: String(this.rows.length + 1) };
+  async save(analysis: NewAnalysis) {
+    const index = this.rows.findIndex((a) => a.articleId === analysis.articleId);
+    const existing = this.rows[index];
+    if (existing?.result) return { analysis: this.join(existing), created: false };
+
+    if (existing) {
+      // Replace a row without a result, keeping its id. It moves to the top of the history.
+      this.rows.splice(index, 1);
+    }
+    const record = { ...analysis, id: existing?.id ?? String(this.nextId++) };
     this.rows.push(record);
     return { analysis: this.join(record), created: true };
   }
@@ -94,10 +89,10 @@ export class InMemoryAnalysisRepository implements AnalysisRepository {
       .map((a) => this.join(a))
       .filter(
         (a) =>
-          (!sentiment || a.sentiment.label === sentiment) &&
+          (!sentiment || a.result?.sentiment.label === sentiment) &&
           (!text ||
             a.article.title.toLowerCase().includes(text) ||
-            a.tldr.toLowerCase().includes(text)),
+            Boolean(a.result?.tldr.toLowerCase().includes(text))),
       )
       .slice(page.offset, page.offset + page.limit);
   }
@@ -106,6 +101,7 @@ export class InMemoryAnalysisRepository implements AnalysisRepository {
     const wanted = new Set(urlsNormalized);
     const ids = new Map<string, string>();
     for (const analysis of this.rows) {
+      if (!analysis.result) continue;
       const url = this.article(analysis).urlNormalized;
       if (wanted.has(url)) ids.set(url, analysis.id);
     }

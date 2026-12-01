@@ -52,13 +52,13 @@ describe('Search page', () => {
     expect(await screen.findByRole('button', { name: 'Analyzing…' })).toBeDisabled();
     resolveAnalyze(
       json({
-        analysis: analysis({ contentStatus: 'partial', inputTruncated: true }),
+        analysis: analysis({ result: { ...analysis().result!, inputTruncated: true } }),
         cached: false,
       }),
     );
     expect(await screen.findByText('The library opened.')).toBeInTheDocument();
     expect(screen.getByText('Positive')).toBeInTheDocument();
-    expect(screen.getByText('Partial')).toBeInTheDocument();
+    expect(screen.getByText('Full text')).toBeInTheDocument();
     expect(screen.getByText('truncated')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /open detail page/i })).toHaveAttribute(
       'href',
@@ -70,13 +70,31 @@ describe('Search page', () => {
     mockFetch((url, init) => {
       if (url.pathname === '/api/search') return json({ results: [article(1)] });
       if (init?.method === 'POST')
-        return json({ error: { code: 'NO_CONTENT', message: 'raw server text' } }, 422);
+        return json({ error: { code: 'LLM_TIMEOUT', message: 'raw server text' } }, 504);
     });
     renderApp('/');
     fireEvent.click(await screen.findByRole('button', { name: 'Analyze' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Nothing to analyze');
-    expect(within(alert).queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(alert).toHaveTextContent('The analysis timed out');
+    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('says honestly when a paywalled article was not summarized', async () => {
+    mockFetch((url, init) => {
+      if (url.pathname === '/api/search') return json({ results: [article(1)] });
+      if (init?.method === 'POST') {
+        const paywalled = analysis({ contentStatus: 'paywalled', result: null });
+        return json({ analysis: paywalled, cached: false });
+      }
+    });
+    renderApp('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Analyze' }));
+    expect(
+      await screen.findByText(/behind a paywall, so it was not summarized/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Paywalled')).toBeInTheDocument();
+    expect(screen.queryByText('TL;DR')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('shows the server message with a retry when the news source is unavailable', async () => {

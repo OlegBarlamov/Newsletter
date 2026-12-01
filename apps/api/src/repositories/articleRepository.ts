@@ -4,7 +4,7 @@ import type { ArticleRef, ContentStatus } from '@news-insight/shared';
 export interface ArticleRecord extends ArticleRef {
   id: string;
   urlNormalized: string;
-  /** The text that was sent to the LLM. Stored, never returned by the API. */
+  /** The extracted text (sent to the LLM when `contentStatus` is `full`). Never returned by the API. */
   contentText: string;
   contentStatus: ContentStatus;
   /** ISO 8601. */

@@ -34,14 +34,18 @@ const CONTENT_STATUS: Record<ContentStatus, { label: string; className: string; 
   partial: {
     label: 'Partial',
     className: AMBER,
-    title: 'Only part of the article (e.g. the snippet) was available.',
+    title: 'Only a short part of the article could be read, so it was not analyzed.',
   },
   paywalled: {
     label: 'Paywalled',
     className: VIOLET,
-    title: 'The article is behind a paywall; only the snippet was analyzed.',
+    title: 'The article is behind a paywall, so it was not analyzed.',
   },
-  failed: { label: 'Failed', className: RED, title: 'The article text could not be extracted.' },
+  failed: {
+    label: 'Unreadable',
+    className: RED,
+    title: 'The article page could not be read, so it was not analyzed.',
+  },
 };
 
 export function ContentStatusBadge({

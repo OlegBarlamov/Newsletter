@@ -142,12 +142,15 @@ export function HistoryPage() {
                   <p className="mt-1 font-semibold break-words text-slate-900">
                     {item.article.title}
                   </p>
-                  <p className="mt-1 line-clamp-2 text-sm text-slate-700">{item.tldr}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-slate-700">
+                    {item.result?.tldr ??
+                      'Not summarized: the full article text was not available.'}
+                  </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <SentimentBadge label={item.sentiment.label} />
+                    {item.result && <SentimentBadge label={item.result.sentiment.label} />}
                     <ContentStatusBadge
                       status={item.contentStatus}
-                      truncated={item.inputTruncated}
+                      truncated={item.result?.inputTruncated ?? false}
                     />
                   </div>
                 </Link>

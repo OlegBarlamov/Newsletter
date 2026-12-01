@@ -21,14 +21,16 @@ export const article = (n: number, overrides: Partial<SearchResult> = {}): Searc
 /** Typed with the shared `Analysis`, so a fixture that drifts from the contract fails to compile. */
 export const analysis = (overrides: Partial<Analysis> = {}): Analysis => ({
   id: '1',
-  tldr: 'The library opened.',
-  keyPoints: ['One.', 'Two.', 'Three.'],
-  sentiment: { label: 'positive', score: 0.8, rationale: 'Upbeat tone.' },
   article: article(1, { title: 'Solar library opens' }),
   contentStatus: 'full',
-  inputTruncated: false,
-  llmProvider: 'mock',
-  llmModel: 'mock-lexicon-v1',
+  result: {
+    tldr: 'The library opened.',
+    keyPoints: ['One.', 'Two.', 'Three.'],
+    sentiment: { label: 'positive', score: 0.8, rationale: 'Upbeat tone.' },
+    inputTruncated: false,
+    llmProvider: 'mock',
+    llmModel: 'mock-lexicon-v1',
+  },
   createdAt: new Date().toISOString(),
   ...overrides,
 });

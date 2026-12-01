@@ -30,7 +30,7 @@ How the [SPEC](./SPEC.md) gets built: a short sequential plan for one developer.
    - **Done when:** a real article gets a real analysis; a small test with a fake OpenAI client covers retry and errors.
 4. **Readability extraction** (optional; cut this first if time is short)
    - **Owns:** `extraction/`.
-   - **Does:** safe fetch (http/https only, private IPs blocked after DNS and on redirects, timeout, size cap) plus Readability, falling back to the snippet (Partial/Paywalled), selected with `EXTRACTOR=readability`.
+   - **Does:** safe fetch (http/https only, private IPs blocked after DNS and on redirects, timeout, size cap) plus Readability; only full text is summarized (Partial, Paywalled and Unreadable are stored without a summary), selected with `EXTRACTOR=readability`. Done.
    - **Done when:** real articles show Full, Partial or Paywalled correctly.
 5. **Deploy and README**
    - **Owns:** `vercel.json`, `api/` (function entry), `README.md`.

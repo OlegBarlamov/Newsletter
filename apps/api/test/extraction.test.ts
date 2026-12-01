@@ -2,7 +2,6 @@ import type { ArticleRef } from '@news-insight/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ReadabilityExtractor } from '../src/extraction/readabilityExtractor';
 import { safeFetchHtml } from '../src/extraction/safeFetch';
-import { ApiError } from '../src/lib/errors';
 
 const PUBLIC_IP = [{ address: '93.184.216.34' }];
 const publicLookup = async () => PUBLIC_IP;
@@ -83,19 +82,17 @@ describe('ReadabilityExtractor', () => {
     });
   });
 
-  it('falls back to the snippet when a redirect points to a private address', async () => {
+  it('reports failed when a redirect points to a private address', async () => {
     const { extractor, fetchMock } = extractorWith(
       async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/' } }),
     );
-    expect(await extractor.extract(article())).toEqual({ text: 'The snippet.', status: 'partial' });
+    expect(await extractor.extract(article())).toEqual({ text: 'The snippet.', status: 'failed' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('throws 422 NO_CONTENT when the fetch fails and there is no snippet', async () => {
+  it('reports failed with no text when the page is missing and there is no snippet', async () => {
     const { extractor } = extractorWith(async () => html('Not found', 404));
-    const err = await extractor.extract(article(null)).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ statusCode: 422, code: 'NO_CONTENT' });
+    expect(await extractor.extract(article(null))).toEqual({ text: '', status: 'failed' });
   });
 });
 

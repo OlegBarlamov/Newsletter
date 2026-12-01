@@ -63,7 +63,7 @@ export function ArticleCard({ article, analysisId }: { article: ArticleRef; anal
           <ErrorState
             title={analyzeError.title}
             message={analyzeError.message}
-            onRetry={analyzeError.retryable ? runAnalysis : undefined}
+            onRetry={runAnalysis}
           />
         </div>
       )}
@@ -74,7 +74,14 @@ export function ArticleCard({ article, analysisId }: { article: ArticleRef; anal
               Previously analyzed — showing the stored result.
             </p>
           )}
-          <AnalysisPanel analysis={analysis} />
+          <AnalysisPanel
+            analysis={analysis}
+            action={
+              <Button size="sm" variant="ghost" onClick={runAnalysis}>
+                Try again
+              </Button>
+            }
+          />
         </div>
       )}
     </article>

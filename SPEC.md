@@ -27,7 +27,7 @@
 | Source errors  | A failing source (including quota) returns **503 `SOURCE_UNAVAILABLE`** with a message that is safe to show.                                                               | One clear error path.                                                   |
 | LLM            | **OpenAI** structured outputs (JSON schema), then a hand-written check (`parseAnalysisOutput`) and one retry. Model from env. A mock for dev and tests.                                                  | Required by the brief; no hand-parsing.                                 |
 | Sentiment      | The tone of the reporting: `positive`, `neutral`, `negative` or `mixed`, a score from -1 to 1, and a one- or two-sentence rationale.                                       | The brief doesn't define sentiment, so we state a definition.           |
-| Full text      | Fetch the page safely (http/https only, private IPs blocked, timeout, size cap), then Readability. Fall back to the snippet and mark the result **Partial** or **Paywalled**. | Summarizing a snippet isn't useful. Paywalls are never circumvented.    |
+| Full text      | Fetch the page safely (http/https only, private IPs blocked, timeout, size cap), then Readability. Only the **full** text goes to the LLM; a **Partial**, **Paywalled** or **Unreadable** article is stored without a summary and the UI says why. | Summarizing a snippet or a fragment would be misleading. Paywalls are never circumvented. |
 | Abuse and cost | Per-IP rate limit on analyze, an input-size cap, and stored results for already-analyzed URLs.                                                                             | A public URL would otherwise spend our OpenAI key.                      |
 | Secrets        | Server env only. `.env.example` lists names only.                                                                                                                          | Keys never reach the browser, git or logs.                              |
 
@@ -37,7 +37,7 @@
 apps/web         Vite + React + TanStack Query; static on Vercel
 apps/api         Fastify (buildApp) → Vercel Function | local server
   sources/         NewsSource types, fixture (mock), gnews
-  extraction/      ContentExtractor: mock | safe fetch + Readability → snippet fallback
+  extraction/      ContentExtractor: mock | safe fetch + Readability → full, partial, paywalled or failed
   llm/             LlmClient: mock | openai; prompt; output check + retry
   services/        analysisService.ts: stored result → extract → LLM → save
   repositories/    one file per repository: interface + in-memory implementation
@@ -47,17 +47,17 @@ apps/api         Fastify (buildApp) → Vercel Function | local server
 packages/shared  TypeScript types (the API contract); input checks live in apps/api/src/lib/validate.ts
 ```
 
-**Analyze flow:** normalize the URL → return the stored analysis if there is one → extract content (status full, partial or paywalled) → cap the input → LLM and validate (one retry) → upsert the article, insert the analysis if absent.
+**Analyze flow:** normalize the URL → return the stored analysis if it has a result → extract content (status full, partial, paywalled or failed) → only if full: cap the input, LLM and validate (one retry) → upsert the article, save the analysis (`result` is null when the LLM was not called; analyzing that URL again tries once more).
 
-- **Prompt**: the article goes inside delimiters as untrusted data. When the content is partial, the prompt says "do not infer beyond it".
-- **Errors**: 422 no usable content · 502 output still invalid · 503 LLM quota or rate limit · 504 timeout.
+- **Prompt**: the article goes inside delimiters as untrusted data.
+- **Errors**: 502 output still invalid · 503 LLM quota or rate limit · 504 timeout. An article without full text is not an error: it is stored with `result: null`.
 
 ## 4. Data model (Postgres)
 
 Only analyzed articles are stored.
 
 - `articles`: `id`, `url`, `url_normalized` (unique), `title`, `source_id`, `outlet`, `published_at`, `snippet`, `content_text`, `content_status`, `fetched_at`.
-- `analyses`: `id`, `article_id` (unique, foreign key), `tldr`, `key_points` (jsonb), `sentiment_label`, `sentiment_score`, `sentiment_rationale`, `input_truncated`, `llm_provider`, `llm_model`, `created_at`.
+- `analyses`: `id`, `article_id` (unique, foreign key), `created_at`, and the result columns `tldr`, `key_points` (jsonb), `sentiment_label`, `sentiment_score`, `sentiment_rationale`, `input_truncated`, `llm_provider`, `llm_model`, which are all null when the article was not summarized.
 
 ## 5. API
 

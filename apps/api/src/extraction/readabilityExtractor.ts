@@ -1,7 +1,6 @@
 import { Readability } from '@mozilla/readability';
 import type { ArticleRef } from '@news-insight/shared';
 import { JSDOM } from 'jsdom';
-import { apiError } from '../lib/errors';
 import { safeFetchHtml } from './safeFetch';
 import type { ContentExtractor, ExtractedContent } from './types';
 
@@ -20,8 +19,9 @@ export interface ReadabilityExtractorOptions {
 /**
  * Real extractor (`EXTRACTOR=readability`): download the page with `safeFetchHtml` and pull the
  * main text out with Readability. Page scripts never run (jsdom's defaults: no scripts, no
- * subresources). Paywalled pages (401/402/403 or JSON-LD `isAccessibleForFree: false`) get the
- * snippet only; any fetch or parse failure falls back to the snippet as `partial`.
+ * subresources). Paywalled pages (401/402/403 or JSON-LD `isAccessibleForFree: false`) are
+ * `paywalled`; any fetch or parse failure is `failed`; text shorter than `MIN_FULLTEXT_CHARS` is
+ * `partial`. In those cases the text is only stored (with the snippet as a fallback), not analyzed.
  */
 export class ReadabilityExtractor implements ContentExtractor {
   private readonly minChars: number;
@@ -37,17 +37,11 @@ export class ReadabilityExtractor implements ContentExtractor {
     const page = await this.readPage(url, signal).catch(() => undefined);
     if (signal?.aborted) throw signal.reason;
 
-    let result: ExtractedContent;
-    if (!page) result = { text: fallback, status: 'partial' };
-    else if (page.paywalled) result = { text: fallback, status: 'paywalled' };
-    else if (page.text.length >= this.minChars) return { text: page.text, status: 'full' };
-    else {
-      const longer = page.text.length > fallback.length ? page.text : fallback;
-      result = { text: longer, status: 'partial' };
-    }
-
-    if (!result.text) throw apiError('NO_CONTENT', 'No usable article content could be extracted.');
-    return result;
+    if (!page) return { text: fallback, status: 'failed' };
+    if (page.paywalled) return { text: fallback, status: 'paywalled' };
+    if (page.text.length >= this.minChars) return { text: page.text, status: 'full' };
+    const longer = page.text.length > fallback.length ? page.text : fallback;
+    return { text: longer, status: 'partial' };
   }
 
   /** Throws on any fetch failure or non-2xx status other than the paywall ones. */
