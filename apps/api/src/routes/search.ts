@@ -1,13 +1,9 @@
-import {
-  type ArticleRef,
-  SEARCH_LIMIT,
-  SearchQuerySchema,
-  type SearchResponse,
-} from '@news-insight/shared';
+import { type ArticleRef, SEARCH_LIMIT, type SearchResponse } from '@news-insight/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import type { AppDeps } from '../app';
 import { apiError } from '../lib/errors';
 import { normalizeUrl } from '../lib/url';
+import { parseSearchQuery } from '../lib/validate';
 import { SourceError } from '../sources/types';
 
 /** Live search against the news source; an empty `q` is the latest headlines. */
@@ -15,7 +11,7 @@ export const searchRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
   const { source } = deps;
 
   app.get('/search', async (req): Promise<SearchResponse> => {
-    const { q } = SearchQuerySchema.parse(req.query);
+    const { q } = parseSearchQuery(req.query);
     let articles: ArticleRef[];
     try {
       articles = q

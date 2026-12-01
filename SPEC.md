@@ -25,7 +25,7 @@
 | Database       | **Postgres** through Drizzle. **Neon** in production; **PGlite** (embedded) locally and in tests.                                                                          | One engine, no local setup, no Docker.                                  |
 | News source    | Exactly one, chosen by `NEWS_SOURCE=mock\|gnews`, behind a `NewsSource` interface (`latest`, `search`). **GNews** in production. Adding a provider = one adapter + one line. | Simple now, extensible later.                                           |
 | Source errors  | A failing source (including quota) returns **503 `SOURCE_UNAVAILABLE`** with a message that is safe to show.                                                               | One clear error path.                                                   |
-| LLM            | **OpenAI** structured outputs (JSON schema), then zod validation and one retry. Model from env. A mock for dev and tests.                                                  | Required by the brief; no hand-parsing.                                 |
+| LLM            | **OpenAI** structured outputs (JSON schema), then a hand-written check (`parseAnalysisOutput`) and one retry. Model from env. A mock for dev and tests.                                                  | Required by the brief; no hand-parsing.                                 |
 | Sentiment      | The tone of the reporting: `positive`, `neutral`, `negative` or `mixed`, a score from -1 to 1, and a one- or two-sentence rationale.                                       | The brief doesn't define sentiment, so we state a definition.           |
 | Full text      | Fetch the page safely (http/https only, private IPs blocked, timeout, size cap), then Readability. Fall back to the snippet and mark the result **Partial** or **Paywalled**. | Summarizing a snippet isn't useful. Paywalls are never circumvented.    |
 | Abuse and cost | Per-IP rate limit on analyze, an input-size cap, and stored results for already-analyzed URLs.                                                                             | A public URL would otherwise spend our OpenAI key.                      |
@@ -38,13 +38,13 @@ apps/web         Vite + React + TanStack Query; static on Vercel
 apps/api         Fastify (buildApp) → Vercel Function | local server
   sources/         NewsSource types, fixture (mock), gnews
   extraction/      ContentExtractor: mock | safe fetch + Readability → snippet fallback
-  llm/             LlmClient: mock | openai; prompt; zod + retry
+  llm/             LlmClient: mock | openai; prompt; output check + retry
   services/        analysisService.ts: stored result → extract → LLM → save
   repositories/    one file per repository: interface + in-memory implementation
                    (the Drizzle implementation goes next to it)
   routes/          health, sources, search, analyses
   app.ts           builds every dependency in one place
-packages/shared  zod schemas + types (the API contract)
+packages/shared  TypeScript types (the API contract); input checks live in apps/api/src/lib/validate.ts
 ```
 
 **Analyze flow:** normalize the URL → return the stored analysis if there is one → extract content (status full, partial or paywalled) → cap the input → LLM and validate (one retry) → upsert the article, insert the analysis if absent.

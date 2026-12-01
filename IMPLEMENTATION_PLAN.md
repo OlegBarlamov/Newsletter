@@ -26,7 +26,7 @@ How the [SPEC](./SPEC.md) gets built: a short sequential plan for one developer.
    - **Done when:** Top stories and search show real articles; a bad key or used-up quota shows a 503 message.
 3. **OpenAI and rate limit**
    - **Owns:** `llm/`, `routes/analyses.ts`.
-   - **Does:** an OpenAI `LlmClient` (structured outputs from the zod schema, one retry; 429 → 503, timeout → 504, invalid output → 502), selected with `LLM_PROVIDER=openai`; `@fastify/rate-limit` on `POST /api/analyses` (429).
+   - **Does:** an OpenAI `LlmClient` (structured outputs with a JSON schema written for `AnalysisOutput`, checked with `parseAnalysisOutput`, one retry; 429 → 503, timeout → 504, invalid output → 502), selected with `LLM_PROVIDER=openai`; `@fastify/rate-limit` on `POST /api/analyses` (429).
    - **Done when:** a real article gets a real analysis; a small test with a fake OpenAI client covers retry and errors.
 4. **Readability extraction** (optional; cut this first if time is short)
    - **Owns:** `extraction/`.

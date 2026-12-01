@@ -1,6 +1,5 @@
 import type { ErrorResponse } from '@news-insight/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
-import { z } from 'zod';
 import { type Config, loadConfig } from './config';
 import { MockExtractor } from './extraction/mockExtractor';
 import type { ContentExtractor } from './extraction/types';
@@ -33,7 +32,7 @@ function createDeps(config: Config, overrides: Partial<AppDeps>): AppDeps {
   const llm: LlmClient =
     config.LLM_PROVIDER === 'openai'
       ? {
-          // Track C: OpenAI structured outputs + zod validation + one retry.
+          // Track C: OpenAI structured outputs + parseAnalysisOutput + one retry.
           provider: 'openai',
           model: config.OPENAI_MODEL ?? 'unset',
           analyze: async () => {
@@ -70,10 +69,6 @@ export async function buildApp(options: BuildAppOptions = {}) {
   const app = Fastify({ logger });
 
   app.setErrorHandler((err, req, reply) => {
-    // A request that fails `Schema.parse(...)` in a route.
-    if (err instanceof z.ZodError) {
-      return reply.code(400).send(errorBody('VALIDATION_ERROR', z.prettifyError(err)));
-    }
     if (err instanceof ApiError) {
       return reply.code(err.statusCode).send(errorBody(err.code, err.message));
     }

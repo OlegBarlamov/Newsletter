@@ -11,7 +11,7 @@ export interface LlmInput {
 
 /**
  * Summary + sentiment for one article. Implementations return output that passes
- * `AnalysisOutputSchema`, or throw an `ApiError`:
+ * `parseAnalysisOutput` (`lib/validate.ts`), or throw an `ApiError`:
  * - 502 `LLM_INVALID_OUTPUT`: still invalid after one retry
  * - 503 `LLM_UNAVAILABLE`: quota exhausted or rate-limited upstream
  * - 504 `LLM_TIMEOUT`: timed out (or `signal` aborted)

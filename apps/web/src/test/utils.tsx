@@ -1,4 +1,4 @@
-import { AnalysisSchema, type Analysis, type SearchResult } from '@news-insight/shared';
+import type { Analysis, SearchResult } from '@news-insight/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -18,21 +18,20 @@ export const article = (n: number, overrides: Partial<SearchResult> = {}): Searc
   ...overrides,
 });
 
-/** Parsed with the shared schema, so a fixture that drifts from the contract fails. */
-export const analysis = (overrides: Partial<Analysis> = {}): Analysis =>
-  AnalysisSchema.parse({
-    id: '1',
-    tldr: 'The library opened.',
-    keyPoints: ['One.', 'Two.', 'Three.'],
-    sentiment: { label: 'positive', score: 0.8, rationale: 'Upbeat tone.' },
-    article: article(1, { title: 'Solar library opens' }),
-    contentStatus: 'full',
-    inputTruncated: false,
-    llmProvider: 'mock',
-    llmModel: 'mock-lexicon-v1',
-    createdAt: new Date().toISOString(),
-    ...overrides,
-  });
+/** Typed with the shared `Analysis`, so a fixture that drifts from the contract fails to compile. */
+export const analysis = (overrides: Partial<Analysis> = {}): Analysis => ({
+  id: '1',
+  tldr: 'The library opened.',
+  keyPoints: ['One.', 'Two.', 'Three.'],
+  sentiment: { label: 'positive', score: 0.8, rationale: 'Upbeat tone.' },
+  article: article(1, { title: 'Solar library opens' }),
+  contentStatus: 'full',
+  inputTruncated: false,
+  llmProvider: 'mock',
+  llmModel: 'mock-lexicon-v1',
+  createdAt: new Date().toISOString(),
+  ...overrides,
+});
 
 type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response> | undefined;
 

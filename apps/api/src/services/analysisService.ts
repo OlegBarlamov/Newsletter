@@ -1,7 +1,8 @@
-import { AnalysisOutputSchema, type AnalyzeResponse, type ArticleRef } from '@news-insight/shared';
+import type { AnalysisOutput, AnalyzeResponse, ArticleRef } from '@news-insight/shared';
 import type { AppDeps } from '../app';
 import { apiError } from '../lib/errors';
 import { normalizeUrl } from '../lib/url';
+import { parseAnalysisOutput } from '../lib/validate';
 
 /**
  * The analyze flow: stored result for the normalized URL → extract the content (422 when there is
@@ -33,11 +34,12 @@ export async function analyzeArticle(
     contentStatus: content.status,
   });
   // Clients validate already; this keeps a misbehaving one from storing a broken analysis.
-  const parsed = AnalysisOutputSchema.safeParse(raw);
-  if (!parsed.success) {
+  let output: AnalysisOutput;
+  try {
+    output = parseAnalysisOutput(raw);
+  } catch {
     throw apiError('LLM_INVALID_OUTPUT', 'The AI provider returned an invalid analysis.');
   }
-  const output = parsed.data;
 
   const now = new Date().toISOString();
   const saved = await articles.upsertByNormalizedUrl({

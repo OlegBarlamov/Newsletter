@@ -1,4 +1,4 @@
-import { SentimentLabelSchema } from '@news-insight/shared';
+import { SENTIMENT_LABELS, type SentimentLabel } from '@news-insight/shared';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useHistory, useSources } from '../api/hooks';
@@ -14,7 +14,9 @@ export function HistoryPage() {
   useDocumentTitle('History');
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  const sentiment = SentimentLabelSchema.safeParse(params.get('sentiment')).data;
+  const sentimentParam = params.get('sentiment') as SentimentLabel | null;
+  const sentiment =
+    sentimentParam && SENTIMENT_LABELS.includes(sentimentParam) ? sentimentParam : undefined;
   const sourceId = params.get('sourceId') ?? '';
   const hasFilters = Boolean(q || sentiment || sourceId);
 
@@ -72,7 +74,7 @@ export function HistoryPage() {
             className={`${inputClass} min-w-0 flex-1 sm:w-auto sm:flex-none`}
           >
             <option value="">All sentiments</option>
-            {SentimentLabelSchema.options.map((s) => (
+            {SENTIMENT_LABELS.map((s) => (
               <option key={s} value={s}>
                 {capitalize(s)}
               </option>

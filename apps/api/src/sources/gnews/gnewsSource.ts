@@ -1,18 +1,17 @@
-import { type ArticleRef, ArticleRefSchema } from '@news-insight/shared';
-import { z } from 'zod';
+import type { ArticleRef } from '@news-insight/shared';
+import { parseArticleRef } from '../../lib/validate';
 import { type NewsSource, type SourceRequest, SourceError } from '../types';
 
 const BASE_URL = 'https://gnews.io/api/v4';
 
-const ResponseSchema = z.object({ articles: z.array(z.unknown()) });
-
-const ItemSchema = z.object({
-  title: z.string(),
-  description: z.string().nullish(),
-  url: z.string(),
-  publishedAt: z.string().nullish(),
-  source: z.object({ name: z.string().nullish() }).nullish(),
-});
+/** One item of a GNews response (only the fields we use). */
+interface GNewsArticle {
+  title?: string;
+  description?: string | null;
+  url?: string;
+  publishedAt?: string | null;
+  source?: { name?: string | null } | null;
+}
 
 export interface GNewsSourceOptions {
   apiKey: string;
@@ -65,9 +64,9 @@ export class GNewsSource implements NewsSource {
       if (timeout.aborted) throw new SourceError('GNews timed out', { cause: err });
       throw new SourceError('GNews is unavailable right now', { cause: err });
     }
-    const parsed = ResponseSchema.safeParse(body);
-    if (!parsed.success) throw new SourceError('GNews is unavailable right now');
-    return parsed.data.articles.flatMap((item) => {
+    const articles = (body as { articles?: unknown } | null)?.articles;
+    if (!Array.isArray(articles)) throw new SourceError('GNews is unavailable right now');
+    return articles.flatMap((item: GNewsArticle) => {
       const article = toArticle(item);
       return article ? [article] : [];
     });
@@ -75,20 +74,20 @@ export class GNewsSource implements NewsSource {
 }
 
 /** Maps one GNews article; returns null (the item is dropped) when it is not a valid ArticleRef. */
-function toArticle(item: unknown): ArticleRef | null {
-  const parsed = ItemSchema.safeParse(item);
-  if (!parsed.success) return null;
-  const { title, description, url, publishedAt, source } = parsed.data;
-  const date = publishedAt ? new Date(publishedAt) : null;
-  const result = ArticleRefSchema.safeParse({
-    url,
-    title,
-    sourceId: 'gnews',
-    outlet: source?.name ?? '',
-    publishedAt: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
-    snippet: description || null,
-  });
-  return result.success ? result.data : null;
+function toArticle(item: GNewsArticle): ArticleRef | null {
+  const date = item?.publishedAt ? new Date(item.publishedAt) : null;
+  try {
+    return parseArticleRef({
+      url: item?.url,
+      title: item?.title,
+      sourceId: 'gnews',
+      outlet: item?.source?.name ?? '',
+      publishedAt: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
+      snippet: item?.description || null,
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**

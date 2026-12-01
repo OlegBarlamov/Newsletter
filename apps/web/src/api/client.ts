@@ -1,14 +1,13 @@
-import {
-  AnalysisSchema,
-  AnalyzeResponseSchema,
-  ErrorResponseSchema,
-  HistoryResponseSchema,
-  SearchResponseSchema,
-  SourcesResponseSchema,
-  type ArticleRef,
-  type HistoryQuery,
+import type {
+  Analysis,
+  AnalyzeResponse,
+  ArticleRef,
+  ErrorResponse,
+  HistoryQuery,
+  HistoryResponse,
+  SearchResponse,
+  SourcesResponse,
 } from '@news-insight/shared';
-import type { z } from 'zod';
 
 /** History query params as the client sends them: all optional, the server applies defaults. */
 export type HistoryParams = Partial<HistoryQuery>;
@@ -34,12 +33,11 @@ function toQueryString(params: Record<string, string | number | undefined>) {
   return qs ? `?${qs}` : '';
 }
 
-/** Fetch `/api<path>`, turn non-2xx responses into `ApiRequestError`, and validate the body. */
-async function request<S extends z.ZodType>(
-  schema: S,
-  path: string,
-  init?: RequestInit,
-): Promise<z.output<S>> {
+/**
+ * Fetch `/api<path>` and return the JSON body as `T`. Non-2xx responses become `ApiRequestError`.
+ * The body is not checked at runtime: it comes from our own API, which shares these types.
+ */
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -56,33 +54,31 @@ async function request<S extends z.ZodType>(
 
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const error = ErrorResponseSchema.safeParse(body);
-    if (error.success) {
-      throw new ApiRequestError(res.status, error.data.error.code, error.data.error.message);
+    const error = (body as Partial<ErrorResponse> | null)?.error;
+    if (typeof error?.code === 'string' && typeof error.message === 'string') {
+      throw new ApiRequestError(res.status, error.code, error.message);
     }
     throw new ApiRequestError(res.status, 'HTTP_ERROR', `Request failed (HTTP ${res.status})`);
   }
-
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
+  if (body === null) {
     throw new ApiRequestError(res.status, 'BAD_RESPONSE', 'Unexpected response from the server.');
   }
-  return parsed.data;
+  return body as T;
 }
 
 export const api = {
-  sources: () => request(SourcesResponseSchema, '/sources'),
+  sources: () => request<SourcesResponse>('/sources'),
   /** An empty `q` returns the latest headlines. */
   search: (q: string, signal?: AbortSignal) =>
-    request(SearchResponseSchema, `/search${toQueryString({ q })}`, { signal }),
+    request<SearchResponse>(`/search${toQueryString({ q })}`, { signal }),
   analyze: (article: ArticleRef) =>
-    request(AnalyzeResponseSchema, '/analyses', {
+    request<AnalyzeResponse>('/analyses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(article),
     }),
   history: (query: HistoryParams, signal?: AbortSignal) =>
-    request(HistoryResponseSchema, `/analyses${toQueryString(query)}`, { signal }),
+    request<HistoryResponse>(`/analyses${toQueryString(query)}`, { signal }),
   analysis: (id: string, signal?: AbortSignal) =>
-    request(AnalysisSchema, `/analyses/${encodeURIComponent(id)}`, { signal }),
+    request<Analysis>(`/analyses/${encodeURIComponent(id)}`, { signal }),
 };

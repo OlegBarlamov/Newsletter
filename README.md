@@ -87,7 +87,7 @@ Write an adapter in `apps/api/src/sources/` that implements `NewsSource` (`lates
 ## Layout
 
 ```
-packages/shared   zod schemas + types shared by both apps
+packages/shared   TypeScript types shared by both apps (the API contract)
 apps/api          Fastify: routes/, services/, sources/, extraction/, llm/, repositories/
 apps/web          Vite + React + TanStack Query + Tailwind
 ```
