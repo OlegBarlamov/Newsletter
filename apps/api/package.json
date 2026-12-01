@@ -17,7 +17,6 @@
     "@mozilla/readability": "^0.6.0",
     "@news-insight/shared": "*",
     "drizzle-orm": "^0.45.4",
-    "fast-xml-parser": "^5.12.1",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",
     "jsdom": "^31.0.1",

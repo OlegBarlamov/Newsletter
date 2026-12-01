@@ -8,8 +8,8 @@ export interface ExtractedContent {
 }
 
 /**
- * Get the article text to analyze (SPEC §2 "Full text"). Throws `ApiError` 422 `NO_CONTENT`
- * when there is no usable text at all (no page text and no snippet). Never circumvents paywalls.
+ * Get the article text to analyze. Throws `ApiError` 422 `NO_CONTENT` when there is no usable
+ * text at all (no page text and no snippet). Never circumvents paywalls.
  */
 export interface ContentExtractor {
   extract(article: ArticleRef, signal?: AbortSignal): Promise<ExtractedContent>;

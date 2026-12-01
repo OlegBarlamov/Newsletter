@@ -1,71 +1,63 @@
-import type {
-  Analysis,
-  AnalysisOutput,
-  AnalyzeResponse,
-  ArticleRef,
-  ArticleSnapshot,
-  ContentStatus,
-} from '@news-insight/shared';
-import { toAnalysis, toNewAnalysis, toNewArticle } from '../repositories/mappers';
-import type { Repositories, RepositorySet } from '../repositories/types';
-
-/** Analyze an article on demand: stored result -> extract -> LLM -> save (SPEC §3). */
-export interface AnalysisService {
-  /** Provider/model used for new analyses (reported by /api/health). */
-  readonly llm: { provider: string; model: string };
-  analyze(article: ArticleRef): Promise<AnalyzeResponse>;
-}
-
-/** The stored analysis for a normalized URL, if any (the SPEC §3 stored-result check). */
-export async function findCachedAnalysis(
-  repos: RepositorySet,
-  urlNormalized: string,
-): Promise<Analysis | null> {
-  const article = await repos.articles.findByNormalizedUrl(urlNormalized);
-  const analysis = article && (await repos.analyses.findByArticleId(article.id));
-  return article && analysis ? toAnalysis({ analysis, article }) : null;
-}
-
-export interface AnalysisToSave {
-  article: ArticleSnapshot;
-  urlNormalized: string;
-  contentText: string;
-  contentStatus: ContentStatus;
-  inputTruncated: boolean;
-  output: AnalysisOutput;
-  llm: { provider: string; model: string };
-  /** Used as both `fetchedAt` and `createdAt`. */
-  at: Date;
-}
+import { AnalysisOutputSchema, type AnalyzeResponse, type ArticleRef } from '@news-insight/shared';
+import type { AppDeps } from '../app';
+import { apiError } from '../lib/errors';
+import { normalizeUrl } from '../lib/url';
 
 /**
- * Upsert the article and insert its analysis in one transaction. If an analysis for the URL
- * already exists (e.g. a concurrent request won), it is returned with `cached: true` and the
- * stored article is left untouched.
+ * The analyze flow: stored result for the normalized URL → extract the content (422 when there is
+ * none) → cap the input → LLM → validate → save the article, then its analysis. Nothing is saved
+ * when a step fails. If a concurrent request saved an analysis first, that one is returned with
+ * `cached: true`.
  */
-export function saveAnalysis(repos: Repositories, input: AnalysisToSave): Promise<AnalyzeResponse> {
-  return repos.transaction(async (tx) => {
-    const cached = await findCachedAnalysis(tx, input.urlNormalized);
-    if (cached) return { analysis: cached, cached: true };
+export async function analyzeArticle(
+  deps: Pick<AppDeps, 'config' | 'repositories' | 'extractor' | 'llm'>,
+  article: ArticleRef,
+): Promise<AnalyzeResponse> {
+  const { config, extractor, llm } = deps;
+  const { articles, analyses } = deps.repositories;
+  const urlNormalized = normalizeUrl(article.url);
 
-    const at = input.at.toISOString();
-    const article = await tx.articles.upsertByNormalizedUrl(
-      toNewArticle(input.article, {
-        urlNormalized: input.urlNormalized,
-        contentText: input.contentText,
-        contentStatus: input.contentStatus,
-        fetchedAt: at,
-      }),
-    );
-    const { record, created } = await tx.analyses.insertIfAbsent(
-      toNewAnalysis(input.output, {
-        articleId: article.id,
-        inputTruncated: input.inputTruncated,
-        llmProvider: input.llm.provider,
-        llmModel: input.llm.model,
-        createdAt: at,
-      }),
-    );
-    return { analysis: toAnalysis({ analysis: record, article }), cached: !created };
+  const existing = await articles.findByNormalizedUrl(urlNormalized);
+  const stored = existing && (await analyses.findByArticleId(existing.id));
+  if (stored) return { analysis: stored, cached: true };
+
+  const content = await extractor.extract(article);
+  const maxChars = config.LLM_MAX_INPUT_CHARS;
+  const inputTruncated = content.text.length > maxChars;
+  const text = content.text.slice(0, maxChars);
+
+  const raw = await llm.analyze({
+    url: article.url,
+    title: article.title,
+    text,
+    contentStatus: content.status,
   });
+  // Clients validate already; this keeps a misbehaving one from storing a broken analysis.
+  const parsed = AnalysisOutputSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw apiError('LLM_INVALID_OUTPUT', 'The AI provider returned an invalid analysis.');
+  }
+  const output = parsed.data;
+
+  const now = new Date().toISOString();
+  const saved = await articles.upsertByNormalizedUrl({
+    ...article,
+    urlNormalized,
+    contentText: text,
+    contentStatus: content.status,
+    fetchedAt: now,
+  });
+  const { analysis, created } = await analyses.insertIfAbsent({
+    articleId: saved.id,
+    tldr: output.tldr,
+    keyPoints: output.keyPoints,
+    sentimentLabel: output.sentiment.label,
+    sentimentScore: output.sentiment.score,
+    sentimentRationale: output.sentiment.rationale,
+    inputTruncated,
+    llmProvider: llm.provider,
+    llmModel: llm.model,
+    createdAt: now,
+  });
+  return { analysis, cached: !created };
 }

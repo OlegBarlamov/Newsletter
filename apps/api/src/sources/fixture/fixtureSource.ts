@@ -1,132 +1,178 @@
 import type { ArticleRef } from '@news-insight/shared';
-import {
-  type NewsSource,
-  type SourceCapabilities,
-  type SourceContext,
-  type SourceQuery,
-  SourceError,
-} from '../types';
-import {
-  FEED_ARTICLES,
-  type FixtureArticle,
-  FULLTEXT_ARTICLES,
-  fullTextFor,
-  GNEWS_ARTICLES,
-  WIRE_ARTICLES,
-} from './fixtures';
+import { delay } from '../../lib/delay';
+import { type NewsSource, type SourceRequest, SourceError } from '../types';
 
-export interface FixtureSourceSpec {
-  id: string;
-  name: string;
-  capabilities: SourceCapabilities;
-  articles: FixtureArticle[];
-  /** Attach `fullText` to every article (a full-text API). */
-  withFullText?: boolean;
-  /** When set, every latest-feed fetch fails with this message (the failing Refresh source). */
-  latestError?: string;
-  /** A keyword search whose text contains `term` fails with `message`. */
-  searchError?: { term: string; message: string };
+interface FixtureArticle {
+  /** Path on example.com. `/paywall/` and `/llm-error/` trigger mock scenarios. */
+  path: string;
+  outlet: string;
+  hoursAgo: number;
+  title: string;
+  /** `null` = no snippet, so analyzing it fails with 422 NO_CONTENT. */
+  snippet: string | null;
 }
+
+const HERALD = 'Northwind Herald';
+const LEDGER = 'The Example Ledger';
+const TECH = 'Example Tech Review';
+
+/** Newest first. The URL scenarios are all among the top 10 headlines. */
+const ARTICLES: FixtureArticle[] = [
+  {
+    path: 'herald/solar-library',
+    outlet: HERALD,
+    hoursAgo: 1,
+    title: 'Riverton opens its first solar-powered public library',
+    snippet:
+      'The new library runs entirely on rooftop solar panels and was praised by residents as a success. Officials expect energy savings to boost the culture budget.',
+  },
+  {
+    path: 'paywall/ledger/central-bank-rates',
+    outlet: LEDGER,
+    hoursAgo: 2,
+    title: 'Central bank holds interest rates steady, signals patience',
+    snippet:
+      'The central bank left its benchmark rate unchanged at 3.5 percent and said it would review the data at its next meeting.',
+  },
+  {
+    path: 'tech/chipmaker-layoffs',
+    outlet: TECH,
+    hoursAgo: 3,
+    title: 'Chipmaker announces layoffs as demand decline deepens',
+    snippet:
+      'The company will cut 8 percent of its workforce. Analysts warn the crisis in consumer electronics could last another year.',
+  },
+  {
+    path: 'herald/underdogs-win-final',
+    outlet: HERALD,
+    hoursAgo: 4,
+    title: 'Underdogs win the regional football final in extra time',
+    snippet: null,
+  },
+  {
+    path: 'llm-error/ledger/council-budget',
+    outlet: LEDGER,
+    hoursAgo: 5,
+    title: 'Council agrees budget with extra money for parks',
+    snippet:
+      'Councillors approved the budget after a long debate. Park maintenance and street lighting get more funding next year.',
+  },
+  {
+    path: 'tech/battery-breakthrough',
+    outlet: TECH,
+    hoursAgo: 7,
+    title: 'Researchers report a breakthrough in solid-state batteries',
+    snippet:
+      'A new electrolyte could improve range and charging times. The team hopes to start pilot production within two years.',
+  },
+  {
+    path: 'herald/storm-damage',
+    outlet: HERALD,
+    hoursAgo: 9,
+    title: 'Storm causes damage across the coast, delays ferry services',
+    snippet:
+      'Strong winds brought down trees and power lines. Ferry operators warn of a backlog of cancelled crossings.',
+  },
+  {
+    path: 'ledger/retail-sales',
+    outlet: LEDGER,
+    hoursAgo: 12,
+    title: 'Retail sales rose in November despite cost-of-living concern',
+    snippet:
+      'Shoppers spent more on gifts and groceries, but retailers say margins remain under pressure from higher energy bills.',
+  },
+  {
+    path: 'tech/data-breach',
+    outlet: TECH,
+    hoursAgo: 15,
+    title: 'Streaming service confirms data breach affecting millions',
+    snippet:
+      'Attackers accessed email addresses and viewing histories. The company says no payment details were exposed.',
+  },
+  {
+    path: 'herald/hospital-wait-times',
+    outlet: HERALD,
+    hoursAgo: 20,
+    title: 'Hospital wait times fall for third month in a row',
+    snippet:
+      'Health officials credit extra weekend clinics for the improvement, though staff shortages remain a concern.',
+  },
+  {
+    path: 'ledger/airline-profits',
+    outlet: LEDGER,
+    hoursAgo: 26,
+    title: 'Airline reports record profits after summer travel boom',
+    snippet:
+      'Passenger numbers returned to pre-pandemic levels and the airline expects further growth.',
+  },
+  {
+    path: 'tech/open-source-ai',
+    outlet: TECH,
+    hoursAgo: 31,
+    title: 'Open-source AI model released for local devices',
+    snippet:
+      'The model runs on a laptop without a network connection. Developers can download the weights today.',
+  },
+  {
+    path: 'herald/drought-farming',
+    outlet: HERALD,
+    hoursAgo: 40,
+    title: 'How drought is reshaping farming in the valley',
+    snippet:
+      'Farmers face a third year of drought. Some report crop losses, while others see gains from new irrigation techniques.',
+  },
+  {
+    path: 'ledger/housing-market',
+    outlet: LEDGER,
+    hoursAgo: 52,
+    title: 'Housing market cools as mortgage rates stay high',
+    snippet:
+      'Prices were flat for the second quarter. Estate agents report fewer first-time buyers.',
+  },
+  {
+    path: 'tech/solar-panel-recycling',
+    outlet: TECH,
+    hoursAgo: 70,
+    title: 'Start-up opens a plant to recycle old solar panels',
+    snippet:
+      'The plant recovers silver and silicon from used panels. Investors praised the project as a win for the circular economy.',
+  },
+];
 
 const HOUR_MS = 3_600_000;
 
-/** Fixture timestamps are anchored to the current minute, so app instances agree on them. */
-const anchor = (now: Date) => Math.floor(now.getTime() / 60_000) * 60_000;
-
-const termsOf = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
-
 /**
- * An offline `NewsSource` over fixture articles. The latest feed returns the `feed` and
- * `breaking` articles; a keyword search matches the `feed` and `archive` articles (every term must
- * appear in the title or snippet, case-insensitive). Deterministic failures are configured per
- * source (`latestError`, `searchError`).
+ * Offline `NewsSource` over the fixtures above (`NEWS_SOURCE=mock`). A search containing `fail`
+ * fails like an unavailable provider would.
  */
 export class FixtureSource implements NewsSource {
-  readonly type = 'fixture';
-  readonly id: string;
-  readonly name: string;
-  readonly capabilities: SourceCapabilities;
+  readonly id = 'mock';
+  readonly name = 'Mock News';
 
-  constructor(
-    private readonly spec: FixtureSourceSpec,
-    private readonly now: () => Date = () => new Date(),
-  ) {
-    this.id = spec.id;
-    this.name = spec.name;
-    this.capabilities = spec.capabilities;
+  constructor(private readonly latencyMs = 0) {}
+
+  async latest({ limit }: SourceRequest): Promise<ArticleRef[]> {
+    await delay(this.latencyMs);
+    return ARTICLES.slice(0, limit).map((a) => this.toRef(a));
   }
 
-  async fetch({ text, limit }: SourceQuery, _ctx?: SourceContext): Promise<ArticleRef[]> {
-    const terms = termsOf(text);
-    if (terms.length === 0) {
-      if (this.spec.latestError) throw new SourceError(this.spec.latestError);
-      return this.build((a) => a.availability !== 'archive').slice(0, limit);
-    }
-    const { searchError } = this.spec;
-    if (searchError && terms.some((t) => t.includes(searchError.term))) {
-      throw new SourceError(searchError.message);
-    }
-    return this.build((a) => {
-      if (a.availability === 'breaking') return false;
-      const haystack = `${a.title} ${a.snippet ?? ''}`.toLowerCase();
-      return terms.every((t) => haystack.includes(t));
-    }).slice(0, limit);
+  async search(query: string, { limit }: SourceRequest): Promise<ArticleRef[]> {
+    await delay(this.latencyMs);
+    const q = query.toLowerCase();
+    if (q.includes('fail')) throw new SourceError('Mock News is unavailable (simulated failure)');
+    return ARTICLES.filter((a) => `${a.title} ${a.snippet ?? ''}`.toLowerCase().includes(q))
+      .slice(0, limit)
+      .map((a) => this.toRef(a));
   }
 
-  /** The articles that are already ingested when the app starts (`availability: 'feed'`). */
-  initialArticles(): ArticleRef[] {
-    return this.build((a) => a.availability === 'feed');
-  }
-
-  private build(include: (a: FixtureArticle) => boolean): ArticleRef[] {
-    const at = anchor(this.now());
-    return this.spec.articles.filter(include).map((a) => ({
+  private toRef(a: FixtureArticle): ArticleRef {
+    return {
       url: `https://example.com/${a.path}`,
       title: a.title,
       sourceId: this.id,
       outlet: a.outlet,
-      publishedAt: new Date(at - Math.round(a.hoursAgo * HOUR_MS)).toISOString(),
+      publishedAt: new Date(Date.now() - a.hoursAgo * HOUR_MS).toISOString(),
       snippet: a.snippet,
-      ...(this.spec.withFullText && { fullText: fullTextFor(a) }),
-    }));
+    };
   }
-}
-
-export const FIXTURE_SPECS: FixtureSourceSpec[] = [
-  {
-    id: 'mock-wire',
-    name: 'Mock Newswire',
-    capabilities: { search: true, latest: true },
-    articles: WIRE_ARTICLES,
-  },
-  {
-    id: 'mock-fulltext',
-    name: 'Mock Full-Text API',
-    capabilities: { search: true, latest: true },
-    articles: FULLTEXT_ARTICLES,
-    withFullText: true,
-  },
-  {
-    id: 'mock-feed',
-    name: 'Mock RSS Feed',
-    capabilities: { search: true, latest: true },
-    articles: FEED_ARTICLES,
-    latestError: 'Mock RSS Feed timed out after 8s (simulated failure)',
-    searchError: {
-      term: 'fail',
-      message: 'Mock RSS Feed timed out after 8s (simulated failure)',
-    },
-  },
-  {
-    id: 'mock-gnews',
-    name: 'Mock GNews',
-    capabilities: { search: true, latest: true },
-    articles: GNEWS_ARTICLES,
-    searchError: { term: 'quota', message: 'GNews daily limit reached' },
-  },
-];
-
-/** The offline sources used when `MOCK_SOURCES=true`. */
-export function createFixtureSources(deps: { now?: () => Date } = {}): FixtureSource[] {
-  return FIXTURE_SPECS.map((spec) => new FixtureSource(spec, deps.now));
 }

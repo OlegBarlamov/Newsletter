@@ -5,52 +5,73 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { compose, type ComposeOptions } from './compose';
 import { type Config, loadConfig } from './config';
+import { MockExtractor } from './extraction/mockExtractor';
 import type { ContentExtractor } from './extraction/types';
-import type { IngestService } from './ingest/types';
-import { ApiError } from './lib/errors';
+import { ApiError, notImplemented } from './lib/errors';
+import { MockLlmClient } from './llm/mockLlmClient';
 import type { LlmClient } from './llm/types';
-import type { Repositories } from './repositories/types';
+import { createInMemoryRepositories, type Repositories } from './repositories';
 import { analysesRoutes } from './routes/analyses';
-import { feedRoutes } from './routes/feed';
 import { healthRoutes } from './routes/health';
 import { searchRoutes } from './routes/search';
 import { sourcesRoutes } from './routes/sources';
-import type { SearchService } from './search/types';
-import type { AnalysisService } from './services/analysisService';
+import { createNewsSource } from './sources';
+import type { NewsSource } from './sources/types';
 
-/** Everything the routes need; built by `compose.ts`. */
+/** Everything the routes need. */
 export interface AppDeps {
   config: Config;
-  /** Persistence (articles, analyses, source status). */
   repositories: Repositories;
+  source: NewsSource;
   llm: LlmClient;
   extractor: ContentExtractor;
-  analysisService: AnalysisService;
-  searchService: SearchService;
-  ingestService: IngestService;
-  /** Release resources (database connections); called when the app closes. */
-  dispose: () => Promise<void>;
 }
 
-export interface BuildAppOptions extends ComposeOptions {
-  /** Defaults to `loadConfig({})`: full mock mode, independent of `process.env`. */
-  config?: Config;
+export interface BuildAppOptions extends Partial<AppDeps> {
   logger?: FastifyServerOptions['logger'];
+}
+
+/** Every dependency from config; tests may pass their own instead (`BuildAppOptions`). */
+function createDeps(config: Config, overrides: Partial<AppDeps>): AppDeps {
+  const llm: LlmClient =
+    config.LLM_PROVIDER === 'openai'
+      ? {
+          // Track C: OpenAI structured outputs + zod validation + one retry.
+          provider: 'openai',
+          model: config.OPENAI_MODEL ?? 'unset',
+          analyze: async () => {
+            throw notImplemented('LLM_PROVIDER=openai');
+          },
+        }
+      : new MockLlmClient(config.MOCK_LATENCY_MS);
+
+  const extractor: ContentExtractor =
+    config.EXTRACTOR === 'readability'
+      ? {
+          // Track D: safe fetch + Readability with snippet fallback.
+          extract: async () => {
+            throw notImplemented('EXTRACTOR=readability');
+          },
+        }
+      : new MockExtractor(config.MIN_FULLTEXT_CHARS);
+
+  return {
+    config,
+    repositories: overrides.repositories ?? createInMemoryRepositories(),
+    source: overrides.source ?? createNewsSource(config),
+    llm: overrides.llm ?? llm,
+    extractor: overrides.extractor ?? extractor,
+  };
 }
 
 const errorBody = (code: string, message: string): ErrorResponse => ({ error: { code, message } });
 
-/**
- * The Fastify app with every route under `/api`. Dependencies not given in `options` are built
- * by `compose(config)`, so `buildApp()` is the app in full mock mode.
- */
+/** The Fastify app with every route under `/api`. `buildApp()` is the app in full mock mode. */
 export async function buildApp(options: BuildAppOptions = {}) {
-  const { config = loadConfig({}), logger, ...overrides } = options;
-  const deps = await compose(config, overrides);
-  const app = Fastify({ logger: logger ?? false });
-  app.addHook('onClose', async () => deps.dispose());
+  const { config = loadConfig({}), logger = false, ...overrides } = options;
+  const deps = createDeps(config, overrides);
+  const app = Fastify({ logger });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -62,6 +83,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     if (err instanceof ApiError) {
       return reply.code(err.statusCode).send(errorBody(err.code, err.message));
     }
+    // Fastify's own client errors (bad JSON, body too large, ...).
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
       const code = (err as { code?: string }).code ?? 'BAD_REQUEST';
@@ -80,7 +102,6 @@ export async function buildApp(options: BuildAppOptions = {}) {
       await api.register(healthRoutes, deps);
       await api.register(sourcesRoutes, deps);
       await api.register(searchRoutes, deps);
-      await api.register(feedRoutes, deps);
       await api.register(analysesRoutes, deps);
     },
     { prefix: '/api' },

@@ -1,6 +1,7 @@
 import type { AnalysisOutput, ContentStatus } from '@news-insight/shared';
 
 export interface LlmInput {
+  url: string;
   title: string;
   /** Article text, already capped at `LLM_MAX_INPUT_CHARS` by the caller. Untrusted data. */
   text: string;
@@ -9,7 +10,7 @@ export interface LlmInput {
 }
 
 /**
- * Summary + sentiment for one article (SPEC §3). Implementations return output that passes
+ * Summary + sentiment for one article. Implementations return output that passes
  * `AnalysisOutputSchema`, or throw an `ApiError`:
  * - 502 `LLM_INVALID_OUTPUT`: still invalid after one retry
  * - 503 `LLM_UNAVAILABLE`: quota exhausted or rate-limited upstream

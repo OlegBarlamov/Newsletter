@@ -9,8 +9,7 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { AppDeps } from '../app';
 import { notFound } from '../lib/errors';
-import { decodeKeysetCursor, encodeKeysetCursor } from '../repositories/keysetCursor';
-import { toAnalysis } from '../repositories/mappers';
+import { analyzeArticle } from '../services/analysisService';
 
 export const analysesRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
   const { analyses } = deps.repositories;
@@ -18,16 +17,20 @@ export const analysesRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) 
   app.post(
     '/analyses',
     { schema: { body: AnalyzeRequestSchema, response: { 200: AnalyzeResponseSchema } } },
-    async (req) => deps.analysisService.analyze(req.body),
+    async (req) => analyzeArticle(deps, req.body),
   );
 
   app.get(
     '/analyses',
     { schema: { querystring: HistoryQuerySchema, response: { 200: HistoryResponseSchema } } },
     async (req) => {
-      const { cursor, limit, ...filter } = req.query;
-      const page = await analyses.list(filter, { limit, after: decodeKeysetCursor(cursor) });
-      return { items: page.items.map(toAnalysis), nextCursor: encodeKeysetCursor(page.next) };
+      const { offset, limit, ...filter } = req.query;
+      // One extra row tells whether there is a next page.
+      const rows = await analyses.list(filter, { offset, limit: limit + 1 });
+      return {
+        items: rows.slice(0, limit),
+        nextOffset: rows.length > limit ? offset + limit : null,
+      };
     },
   );
 
@@ -37,7 +40,7 @@ export const analysesRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) 
     async (req) => {
       const found = await analyses.getById(req.params.id);
       if (!found) throw notFound(`Analysis ${req.params.id} not found`);
-      return toAnalysis(found);
+      return found;
     },
   );
 };

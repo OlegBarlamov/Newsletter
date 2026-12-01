@@ -3,17 +3,6 @@ import { delay } from '../lib/delay';
 import { apiError } from '../lib/errors';
 import type { LlmClient, LlmInput } from './types';
 
-/**
- * LLM failure scenarios. `LlmInput` carries no URL, so `MockExtractor` puts a marker for the
- * `/llm-quota/`, `/llm-timeout/` and `/llm-invalid/` URL paths at the start of the text.
- */
-export const MOCK_LLM_SCENARIOS = ['quota', 'timeout', 'invalid'] as const;
-export type MockLlmScenario = (typeof MOCK_LLM_SCENARIOS)[number];
-
-export const mockLlmMarker = (scenario: MockLlmScenario) => `[mock-llm:${scenario}]`;
-
-const MARKER_RE = /^\[mock-llm:(quota|timeout|invalid)\]\s*/;
-
 const POSITIVE = [
   'record',
   'growth',
@@ -50,23 +39,18 @@ const NEGATIVE = [
 /**
  * Deterministic stand-in for OpenAI (`LLM_PROVIDER=mock`): sentiment from positive/negative cue
  * words, the TL;DR and key points from the first sentences. Same input, same output.
+ * A URL path containing `/llm-error/` fails with 503 `LLM_UNAVAILABLE`.
  */
 export class MockLlmClient implements LlmClient {
   readonly provider = 'mock';
   readonly model = 'mock-lexicon-v1';
 
-  constructor(private readonly latencyMs = 800) {}
+  constructor(private readonly latencyMs = 0) {}
 
-  async analyze({ title, text }: LlmInput): Promise<AnalysisOutput> {
+  async analyze({ url, title, text }: LlmInput): Promise<AnalysisOutput> {
     await delay(this.latencyMs);
-    const scenario = MARKER_RE.exec(text)?.[1] as MockLlmScenario | undefined;
-    switch (scenario) {
-      case 'quota':
-        throw apiError('LLM_UNAVAILABLE', 'The AI provider quota is used up. Try again later.');
-      case 'timeout':
-        throw apiError('LLM_TIMEOUT', 'The AI provider did not answer in time.');
-      case 'invalid':
-        throw apiError('LLM_INVALID_OUTPUT', 'The AI provider returned an invalid analysis.');
+    if (new URL(url).pathname.includes('/llm-error/')) {
+      throw apiError('LLM_UNAVAILABLE', 'The AI provider is unavailable (simulated failure).');
     }
     return lexiconAnalysis(title, text);
   }
@@ -81,7 +65,7 @@ const splitSentences = (text: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-export function lexiconAnalysis(title: string, text: string): AnalysisOutput {
+function lexiconAnalysis(title: string, text: string): AnalysisOutput {
   const lower = `${title} ${text}`.toLowerCase();
   const pos = countMatches(lower, POSITIVE);
   const neg = countMatches(lower, NEGATIVE);
