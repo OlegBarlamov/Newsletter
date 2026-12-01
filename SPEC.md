@@ -1,197 +1,97 @@
-# News Insight — Spec & Implementation Plan
+# News Insight — Spec
 
-> Take-home assignment, time box **3–4 hours**.
-> Brief: *"Build a simple web app that lets users search for recent news articles, generate an AI summary and sentiment analysis for a selected article, and store and display the results."* TypeScript.
+> **Brief:** search recent news through a public API, pick an article, get an **OpenAI** summary and a sentiment label, **store** the results in a database and **show** them all. It must be hostable on **Vercel or another free host**. Expected effort is 1–3 hours. Stack: TypeScript.
+>
+> How the work is split and run: [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
 ## 1. Scope
 
-**Core (must ship)**
-1. Search recent news by keyword across configured sources. Results are merged, de-duplicated and shown newest first.
-2. Analyze a selected article on demand. The backend fetches the **full article text**, and the LLM returns a summary and a sentiment analysis as structured, validated output.
-3. Store the article snapshot and its analysis in SQLite. Analyzing the same URL twice returns the stored result.
-4. History view: list and detail, with filters by sentiment, source and text.
-5. Runs locally with no API keys at all, using a keyless news source and a mock LLM. A real LLM is one env var away.
-6. **Latest feed**: with an empty query, the search page shows "Top stories" from the static RSS feeds and the Guardian's newest articles. Bing returns nothing for an empty query.
-7. **"Load more" pagination** on search and history, with a cursor contract. Search keeps a server-side snapshot of the merged list (§4).
-8. **To Read list** (a deliberate extra beyond the brief): bookmark any article, then list, remove or analyze it from the To Read page. Stored by normalized URL as an article snapshot.
+**In scope**
+1. **Top stories**: the latest stored articles. They are ingested daily by cron, or on demand with a Refresh button.
+2. **Search**: full-text search over the stored articles first. If there are too few matches, fetch live from the sources and store the results.
+3. **Analyze** an article: extract its full text, then OpenAI returns a summary (TL;DR and key points) and sentiment as validated structured output.
+4. **Store** articles and analyses in Postgres. Analyzing the same URL again returns the stored result.
+5. **History**: every analysis, with text, sentiment and source filters, plus a detail page.
+6. **Mock mode** (the default): the full UX runs locally with no keys and no setup. It uses fixture sources, a mock extractor and a mock LLM, with deterministic scenarios for every state (paywall, LLM errors, source warnings). Real implementations are switched on through env.
 
-**Stretch, only if time allows**, in this order:
-1. A Groq provider alongside Gemini.
-2. A Playwright fallback for pages that only render with JavaScript.
-3. An HN Algolia adapter.
-4. A NewsAPI adapter.
+**Out of scope:** reading or bookmark lists, auth and multiple users, re-analyzing and deleting analyses, queues or workers, per-query caching, getting around paywalls.
 
-**Out of scope**: auth and multiple users, deployment, re-analyze and delete, background jobs, getting around paywalls.
-
-## 2. Key decisions (these also go in the README)
+## 2. Key decisions
 
 | Topic | Decision | Why |
 |---|---|---|
-| "Search" | Sources need a real query. A generic RSS adapter supports **search feeds** (a URL template with `{query}`) and **static feeds** (filtered locally). | Plain RSS has no search, so static feeds alone would make search look broken. |
-| "Recent" | Default source is **Bing News RSS search**, which returned same-day results, needs no key and gives direct publisher URLs after unwrapping. The **Guardian API** is optional, enabled with a free key. Results are sorted newest first with "Load more". There is no date picker in the UI; a fixed server-side recency window (`SEARCH_MAX_AGE_DAYS`, default 30) applies to every source, because some sources (Bing) rank by relevance and would otherwise return older articles. | Free tiers of NewsAPI and GNews are delayed 12–24h, and NewsAPI's free key works only from localhost. Google News RSS is fresh, but its links are wrapped in a way that blocks full-text extraction. |
-| Full text | The backend fetches the URL and runs Mozilla Readability. The Guardian returns the body directly. | The truncated `content` field ("…[+N chars]") is not enough to summarize. Sending the LLM only a URL makes it hallucinate the article. |
-| Paywalls | Detect them (JSON-LD `isAccessibleForFree:false`, HTTP 401/402/403, extracted text too short). Fall back to the snippet, show a **Partial** or **Paywalled** badge, and tell the LLM the content is partial. | Be honest about what was analyzed. Never circumvent a paywall. |
-| Sentiment | It measures the overall **tone of the reporting**: `positive`/`neutral`/`negative`/`mixed`, a score from -1 to 1, and a 1–2 sentence rationale grounded in the text. | The brief doesn't define sentiment, so we pick a definition and state it. |
-| LLM | Behind an `LlmProvider` interface: **Gemini** (free tier) and **mock**, with **Groq** as stretch. JSON schema output, validated with zod, one retry. | Free to run, no lock-in, and deterministic tests. |
-| Storage | SQLite with Drizzle. A unique, normalized URL means one analysis per article. | Zero setup, idempotent, and the LLM is never paid twice. |
-| Secrets | Keys live only in a server-side `.env`, which is gitignored. `.env.example` lists names only, and the config refers to keys by env var name. | Keys never reach the browser or git. |
+| Hosting | **Vercel Hobby**. The web app is static (Vite). The API is one Vercel Function that wraps the Fastify app. | Free, it's the host the brief names, and it has built-in cron. |
+| Database | **Postgres** through Drizzle. **Neon** in production (through the Vercel integration); **PGlite** (embedded) locally and in tests. A Docker Compose Postgres is optional. | One engine and one repository implementation. No setup, and no Docker in CI. |
+| Ingestion | `refreshFeeds()` runs from a **Vercel Cron job once a day** and from the **Refresh button**, with a per-source cooldown (15 min). | Enough freshness for a demo, and the button can't hammer the sources. |
+| Search | **Database first**: Postgres full-text search within a 30-day window. On page 1, if there are fewer than 10 matches, fetch live (GNews, Bing), upsert, and run the query again. | Most searches cost no source calls, and the stored set of articles grows with use. |
+| Pagination | Stateless **keyset cursors** on (`sort_at`, `id`). | Works on serverless and is stable while new rows arrive. |
+| Sources | **GNews** (search and top headlines). A **generic RSS adapter**: Bing News search feed (no key) and the BBC and NPR feeds, which are config entries rather than code. A **fixture source** for offline mode. | Two adapters cover everything; the app still works without keys. |
+| Quotas | A source's quota or rate-limit error becomes a **warning**; the other sources keep answering. | Degrades gracefully with no budget-tracking code. |
+| LLM | **OpenAI** structured outputs (JSON schema), then zod validation and one retry. The model comes from env. A mock is used for dev and tests. | Required by the brief, and no hand-parsing of JSON. |
+| Sentiment | The tone of the reporting: `positive`, `neutral`, `negative` or `mixed`, a score from -1 to 1, and a one- or two-sentence rationale. | The brief doesn't define sentiment, so we state a definition. |
+| Full text | Fetch the page safely (http/https only, private IPs blocked, timeout, size cap), then Readability. Fall back to the snippet and mark the result **Partial** or **Paywalled**. | Summarizing a snippet isn't useful. Paywalls are never circumvented. |
+| Abuse and cost | Per-IP rate limit on analyze, an input-size cap, and stored results for already-analyzed URLs. | A public URL would otherwise spend our OpenAI key. |
+| Secrets | Server env only. `.env.example` lists names only. The cron endpoint checks the `CRON_SECRET` Bearer token. | Keys never reach the browser, git or logs. |
 
 ## 3. Architecture
 
 ```
-apps/web  (Vite + React + TanStack Query + Tailwind)
-   │  /api  (Vite dev proxy)
-apps/api  (Fastify)
-   ├─ sources/     registry ← config/sources.json ; rssAdapter ; guardianAdapter ; mockAdapter
-   ├─ extraction/  safeFetch (http/https only, private-IP block, 10s timeout, 5MB cap)
-   │               readability (jsdom + @mozilla/readability) ; paywall heuristics
-   ├─ llm/         LlmProvider ; gemini ; mock ; prompt ; zod validation + 1 retry
-   ├─ services/    searchService (parallel, allSettled, dedupe, sort)
-   │               analysisService (cache-by-URL → extract → LLM → save)
-   └─ db/          drizzle schema + migration (SQLite file ./data/app.db)
-packages/shared   zod schemas + inferred types used by both apps
+apps/web     Vite + React + TanStack Query; static on Vercel
+apps/api     Fastify (buildApp) → Vercel Function | local server
+  sources/     NewsSource: rss, gnews, fixture
+  ingest/      refreshFeeds(): sources → articles; cooldown; source_status
+  search/      DB-first full-text search, live fallback, keyset paging
+  extraction/  ContentExtractor: safeFetch + Readability → snippet fallback
+  llm/         LlmClient: openai | mock; prompt; zod + retry
+  services/    AnalysisService: stored result → extract → LLM → save
+  db/          Drizzle schema, migrations, client (PGlite | postgres.js)
+packages/shared  zod schemas + types (API contract)
 ```
 
-npm workspaces, so reviewers need no extra tooling. TypeScript strict. `npm run dev` runs both apps through `concurrently`. Vitest for tests.
+**Analyze flow:** normalize the URL → return the stored analysis if there is one → extract content (sets the status: full, partial or paywalled) → cap the input → send to the LLM and validate (one retry) → save the article and analysis in one transaction.
 
-## 4. Sources
-
-```ts
-interface NewsSource {
-  id: string; name: string;
-  search(q: { text: string; maxAgeDays: number; limit: number }, signal: AbortSignal): Promise<ArticleRef[]>;
-}
-interface ArticleRef {
-  url: string; title: string; sourceId: string; outlet: string;
-  publishedAt: string | null; snippet: string | null; fullText?: string | null;
-}
-```
-
-`config/sources.json` is validated with zod at startup:
-
-```jsonc
-{
-  "sources": [
-    { "id": "bing", "type": "rss", "name": "Bing News", "enabled": true,
-      "urlTemplate": "https://www.bing.com/news/search?q={query}&format=rss&mkt=en-US",
-      "linkParam": "url" },                       // unwrap the publisher URL from this query param
-    { "id": "bbc", "type": "rss", "name": "BBC World", "enabled": false,
-      "feeds": ["https://feeds.bbci.co.uk/news/world/rss.xml"] },   // static feed: filtered locally by keyword
-    { "id": "guardian", "type": "guardian", "name": "The Guardian", "enabled": true,
-      "apiKeyEnv": "GUARDIAN_API_KEY" }           // skipped with a warning if the env var is unset
-  ]
-}
-```
-
-**Pagination** (`cursor`, `limit` default 10, max 50):
-- The first page fetches a deeper batch per source (Bing up to 3 pages using `first=`, Guardian up to 50, the full static feed). It then merges, dedupes and sorts, and caches the snapshot in memory for about 5 minutes under a `searchId`.
-- `nextCursor` encodes the `searchId` and an offset. An expired cursor returns 410, and the UI re-runs the search.
-- This keeps the order consistent with no repeats, at the cost of a capped depth (about 100–150 items) and results frozen for the lifetime of the snapshot.
-- An empty `q` means the **latest feed**: static feeds plus the Guardian's newest articles. Bing is skipped because it returns nothing without a query.
-
-**Aggregation** (`GET /api/search?q=&cursor=&limit=`; the recency window comes from config, not the request):
-- Query every enabled source in parallel. Each source has an 8s timeout, and `Promise.allSettled` keeps one failure from sinking the rest.
-- Normalize URLs: lowercase the host and strip `utm_*`, `fbclid`, the fragment and the trailing slash.
-- Dedupe, preferring the item that has `fullText`.
-- Sort by `publishedAt` descending.
-- Return `{ results, warnings[] }`. Each result carries `analysisId` if it was already analyzed.
-- `MOCK_SOURCES=true` swaps in a fixture source for offline demos and tests.
-
-**Known caveat**: Bing News RSS is an unofficial endpoint that returns about 12 items per query. It sits behind the interface, so it can be swapped out, and the README says so.
-
-## 5. Analyze flow (`POST /api/analyses`, body `ArticleRef`)
-
-```
-normalize URL → already stored? → return { analysis, cached: true }
-      ↓ no
-content = fullText (Guardian) ?? readability(safeFetch(url)) ?? snippet   → status: full | partial | paywalled
-      ↓
-cap text at LLM_MAX_INPUT_CHARS (default 24k chars; recorded as inputTruncated, shown in the UI)
-      ↓
-LLM.analyze → zod-validate (1 retry on invalid JSON) → insert article + analysis in one transaction
-      ↓
-return { analysis, cached: false }
-```
-
-- **Output schema**: `{ tldr: string, keyPoints: string[3..5], sentiment: { label, score: -1..1, rationale } }`
-- **Prompt**: the article is wrapped in delimiters and marked as untrusted data, not instructions. If the status is not `full`, the prompt adds "content is partial — do not infer beyond it".
+- **Prompt**: the article goes inside delimiters as untrusted data. When the content is partial, the prompt says "do not infer beyond it".
 - **Errors**:
-  - 422 when there is no usable content
-  - 502 when the LLM output is still invalid after the retry
-  - 503 on a 429 or exceeded quota ("free-tier limit reached")
-  - 504 on a timeout.
-- **Duplicate requests**: the unique `url_normalized` constraint (insert-or-return-existing), plus the UI disabling the button while a request is in flight.
+  - 422: no usable content
+  - 502: the output is still invalid
+  - 503: LLM quota or rate limit
+  - 504: timeout
 
-## 6. Data model (SQLite, Drizzle)
+## 4. Data model (Postgres)
 
-- **articles**: `id`, `url`, `url_normalized` (unique), `title`, `source_id`, `outlet`, `published_at`, `snippet`, `content_text`, `content_status`, `fetched_at`
-- **analyses**: `id`, `article_id` (unique fk), `tldr`, `key_points` (JSON), `sentiment_label`, `sentiment_score`, `sentiment_rationale`, `input_truncated`, `llm_provider`, `llm_model`, `created_at`
+- `articles`: `id`, `url`, `url_normalized` (unique), `title`, `source_id`, `outlet`, `published_at`, `sort_at`, `snippet`, `content_text?`, `content_status?`, `fetched_at`.
+  - `search_tsv`: generated from title and snippet, with a GIN index.
+  - Index on (`sort_at`, `id`).
+- `analyses`: `id`, `article_id` (unique, foreign key), `tldr`, `key_points` (jsonb), `sentiment_label`, `sentiment_score`, `sentiment_rationale`, `input_truncated`, `llm_provider`, `llm_model`, `created_at`.
+- `source_status`: `source_id` (primary key), `last_fetched_at`, `last_status`, `last_items`, `last_error`.
 
-- **reading_list**: `id`, `url_normalized` (unique), article snapshot columns, `added_at`
+Retention: ingestion prunes articles older than 30 days that have no analysis.
 
-History search uses `LIKE` over the title and TL;DR, with filters on `sentiment_label`, `source_id` and the date. It is paginated with a keyset cursor on (`created_at`, `id`), and the To Read list works the same way on `added_at`.
+## 5. API
 
-## 7. API
-
-| Method | Path | |
+| Method | Path | Notes |
 |---|---|---|
-| GET | `/api/health` | provider and enabled sources |
-| GET | `/api/sources` | for UI filters |
-| GET | `/api/search?q=&cursor=&limit=` | aggregated search or latest feed, `{ results, warnings, nextCursor }`; each result carries `analysisId?` and `readingListId?` |
-| POST | `/api/analyses` | analyze, or return the cached result |
-| GET | `/api/analyses?q=&sentiment=&sourceId=&cursor=&limit=` | history, `{ items, nextCursor }` |
-| GET | `/api/reading-list?cursor=&limit=` | To Read list, `{ items, nextCursor }` |
-| PUT | `/api/reading-list` | add an ArticleRef (idempotent by normalized URL) |
-| DELETE | `/api/reading-list/:id` | remove an item |
+| GET | `/api/health` | LLM provider, source status |
+| GET | `/api/sources` | for filters and "updated X ago" |
+| GET | `/api/search?q=&cursor=&limit=` | `{ results, warnings, nextCursor }`; an empty `q` means Top stories |
+| POST | `/api/feed/refresh` | Refresh button; cooldown; per-source summary |
+| GET | `/api/cron/refresh` | Vercel Cron; `Bearer $CRON_SECRET` |
+| POST | `/api/analyses` | analyze, or return the stored result; rate-limited |
+| GET | `/api/analyses?q=&sentiment=&sourceId=&cursor=&limit=` | history |
 | GET | `/api/analyses/:id` | detail |
 
-Errors share one shape: `{ error: { code, message } }`. Request and response bodies are validated with the shared zod schemas.
+Errors share one shape: `{ error: { code, message } }`.
 
-## 8. UI
+## 6. Config (`.env`; `.env.example` lists names only)
 
-- **Search** (`/`):
-  - A query box only (no date picker; newest first plus "Load more").
-  - A warnings banner.
-  - Result cards showing title, outlet, relative time, snippet, an external link, and **Analyze** or **View analysis**.
-  - Analyzing expands the card inline into a loading state, then shows the analysis panel.
-- **Analysis panel and detail page** (`/history/:id`):
-  - TL;DR, key points, a sentiment badge with a score bar, and the rationale.
-  - A content badge (Full / Partial / Paywalled), plus "truncated" when it applies.
-  - The model used, the analysis time, and the original link.
-- **History** (`/history`): a list with a sentiment, source and text filter, kept in the URL query.
-- All article and LLM text is rendered as plain text. There are clear empty, loading and error states.
+`DATABASE_URL` (unset = PGlite at `./data/pglite`) · `LLM_PROVIDER=mock|openai` · `EXTRACTOR=mock|readability` · `MOCK_SOURCES=true|false` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `GNEWS_API_KEY` · `CRON_SECRET` · `REFRESH_COOLDOWN_MIN=15` · `SEARCH_MIN_RESULTS=10` · `SEARCH_MAX_AGE_DAYS=30` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `PORT=3001`
 
-## 9. Config (`.env`, never committed; `.env.example` lists names only)
+The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `MOCK_SOURCES=false`.
 
-`LLM_PROVIDER=mock|gemini` (later `groq`), `LLM_MODEL`, `GEMINI_API_KEY`, `GUARDIAN_API_KEY` (optional), `MOCK_SOURCES=false`, `LLM_MAX_INPUT_CHARS=24000`, `MIN_FULLTEXT_CHARS=1200`, `SEARCH_MAX_AGE_DAYS=30`, `PORT=3001`, `DATABASE_URL=./data/app.db`
+## 7. Risks
 
-## 10. Tests (Vitest, no live network)
-
-- URL normalization and dedupe. Bing link unwrapping.
-- RSS adapter on fixture XML: both template and static-feed filtering.
-- Paywall and short-text heuristics on fixture HTML. The private-IP block in `safeFetch`.
-- LLM output validation, including the retry on malformed output (mock provider).
-- API integration through `app.inject` with in-memory SQLite, mock source and mock LLM:
-  - search with one failing source returns a warning
-  - analyze twice returns `cached: true`
-  - history filters work.
-
-## 11. Plan (about 3.5 h), with a commit at the end of each step
-
-| Time | Step | Done when |
-|---|---|---|
-| 0:00–0:20 | **Scaffold**: monorepo, shared zod schemas, Fastify health, Vite shell, `.env.example`, `.gitignore` | `npm run dev` serves both apps |
-| 0:20–1:00 | **Sources**: config loader, RSS adapter (template, static feeds, link unwrapping), Guardian adapter, mock source, aggregator, `/api/search`, and tests | A curl search returns merged, fresh results |
-| 1:00–1:40 | **Extraction**: `safeFetch`, Readability, paywall heuristics, snippet fallback, and tests | Real URLs return text plus a status |
-| 1:40–2:30 | **Analysis and storage**: Drizzle schema, mock and Gemini providers, prompt, validation and retry, `analysisService`, `POST` and `GET` analyses, and tests | Analyze, then analyze again returns cached |
-| 2:30–3:15 | **UI**: search page, analysis panel, history and detail pages, badges, and error states | The full flow works in the browser |
-| 3:15–3:45 | **README and polish**: setup in under 2 minutes, the decisions table, trade-offs, future work, how AI tools were used | A fresh clone runs with no keys |
-
-**If behind schedule, cut in this order**: Guardian adapter → history text search (keep the filters) → the static-feed path.
-
-## 12. Risks
-
-- **Bing RSS** could change or rate-limit. Mitigations: it sits behind the interface, the Guardian is a second source, and there's a mock mode.
-- **Readability fails on some sites** (JavaScript rendering, consent walls). The snippet fallback and badge cover it, and Playwright is a stretch item.
-- **Gemini free-tier quotas and model names change.** The model is set in env, and quota errors are shown clearly. Google may use free-tier inputs to improve its products; the inputs are public news, so the risk is acceptable.
-- **Publisher terms.** Full text is stored locally only, for personal summarization, and never redistributed.
+- **Bing RSS** is unofficial and may block datacenter IPs. GNews is the main search source.
+- **The GNews free tier** returns 10 articles per request and may be delayed. The RSS feeds provide most of the stored articles.
+- **Vercel Function limits** (duration, bundle size with jsdom). Set `maxDuration`; the fallback is Render with Docker.
+- **The per-IP rate limit only counts per instance on serverless.** That's acceptable for a demo.
+- **A rare query re-fetches on every search.** GNews's quota bounds this; a per-query cooldown is the next step.

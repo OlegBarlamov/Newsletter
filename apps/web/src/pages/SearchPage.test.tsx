@@ -1,14 +1,7 @@
-import type {
-  AddToReadingListResponse,
-  AnalyzeResponse,
-  ArticleRef,
-  ReadingListResponse,
-  SearchResponse,
-  SearchResult,
-} from '@news-insight/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { AnalyzeResponse, SearchResponse, SearchResult } from '@news-insight/shared';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emptyReadingList, json, mockFetch, renderApp } from '../test/renderApp';
+import { json, mockFetch, renderApp } from '../test/renderApp';
 
 const article = (n: number, overrides: Partial<SearchResult> = {}): SearchResult => ({
   url: `https://example.com/${n}`,
@@ -53,9 +46,8 @@ describe('Search page', () => {
           warnings: [{ sourceId: 'mock-feed', message: 'Mock RSS Feed timed out' }],
         });
       if (url.pathname === '/api/analyses' && init?.method === 'POST') return json(analyzeResponse);
-      if (url.pathname === '/api/reading-list') return json(emptyReadingList);
     });
-    // A legacy `days` param from an old bookmark is ignored.
+    // A legacy `days` param from an old saved link is ignored.
     renderApp('/?q=solar&days=7');
 
     expect(await screen.findByText('Solar library opens')).toBeInTheDocument();
@@ -92,7 +84,6 @@ describe('Search page', () => {
   it('shows Top stories (the latest feed) when there is no query', async () => {
     const fetchMock = mockFetch((url) => {
       if (url.pathname === '/api/search') return json(page([article(1), article(2)]));
-      if (url.pathname === '/api/reading-list') return json(emptyReadingList);
     });
     renderApp('/');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Top stories');
@@ -121,7 +112,6 @@ describe('Search page', () => {
           ? json(page([article(3)]))
           : json(page([article(1), article(2)], 'c1'));
       }
-      if (url.pathname === '/api/reading-list') return json(emptyReadingList);
     });
     renderApp('/');
     expect(await screen.findByText('Story 2')).toBeInTheDocument();
@@ -149,7 +139,6 @@ describe('Search page', () => {
         firstPageCalls++;
         return json(page([article(firstPageCalls)], 'stale'));
       }
-      if (url.pathname === '/api/reading-list') return json(emptyReadingList);
     });
     renderApp('/');
     expect(await screen.findByText('Story 1')).toBeInTheDocument();
@@ -158,80 +147,5 @@ describe('Search page', () => {
     expect(await screen.findByText('Story 2')).toBeInTheDocument();
     expect(screen.queryByText('Story 1')).toBeNull();
     expect(firstPageCalls).toBe(2);
-  });
-});
-
-describe('To Read bookmark', () => {
-  it('toggles optimistically and rolls back when the request fails', async () => {
-    let rejectPut: (res: Response) => void = () => {};
-    mockFetch((url, init) => {
-      if (url.pathname === '/api/search') return json(page([article(1)]));
-      if (url.pathname === '/api/reading-list' && init?.method === 'PUT') {
-        return new Promise<Response>((resolve) => (rejectPut = resolve));
-      }
-      if (url.pathname === '/api/reading-list') return json(emptyReadingList);
-    });
-    renderApp('/');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save to To Read' }));
-
-    // Optimistic: the toggle flips before the server answers.
-    expect(await screen.findByRole('button', { name: 'Remove from To Read' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-
-    rejectPut(json({ error: { code: 'INTERNAL_ERROR', message: 'Database is down' } }, 500));
-    expect(await screen.findByRole('button', { name: 'Save to To Read' })).not.toHaveAttribute(
-      'aria-disabled',
-    );
-    expect(await screen.findByRole('alert')).toHaveTextContent('Database is down');
-  });
-
-  it('saves, shows a toast and updates the nav count', async () => {
-    let saved: ReadingListResponse = emptyReadingList;
-    mockFetch(async (url, init) => {
-      if (url.pathname === '/api/search') return json(page([article(1)]));
-      if (url.pathname === '/api/reading-list' && init?.method === 'PUT') {
-        const body = JSON.parse(String(init.body)) as ArticleRef;
-        const item = { id: '42', article: body, addedAt: new Date().toISOString() };
-        saved = { items: [item], nextCursor: null, total: 1 };
-        return json({ item, created: true } satisfies AddToReadingListResponse, 201);
-      }
-      if (url.pathname === '/api/reading-list') return json(saved);
-    });
-    renderApp('/');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save to To Read' }));
-    expect(await screen.findByText('Saved to To Read')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove from To Read' })).not.toHaveAttribute(
-      'aria-disabled',
-    );
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'To Read 1 saved' })).toBeInTheDocument(),
-    );
-  });
-
-  it('lists saved articles on the To Read page and removes them optimistically', async () => {
-    const item = { id: '5', article: article(1), addedAt: new Date().toISOString() };
-    let list: ReadingListResponse = { items: [item], nextCursor: null, total: 1 };
-    const fetchMock = mockFetch((url, init) => {
-      if (url.pathname === '/api/reading-list/5' && init?.method === 'DELETE') {
-        list = emptyReadingList;
-        return json(null, 204);
-      }
-      if (url.pathname === '/api/reading-list') return json(list);
-    });
-    renderApp('/to-read');
-    expect(await screen.findByRole('heading', { name: 'To Read', level: 1 })).toBeInTheDocument();
-    expect(await screen.findByText('Story 1')).toBeInTheDocument();
-    expect(document.title).toBe('To Read · News Insight');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove from To Read' }));
-    expect(await screen.findByText('Nothing saved yet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Browse top stories' })).toHaveAttribute('href', '/');
-    expect(await screen.findByText('Removed from To Read')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/reading-list/5',
-      expect.objectContaining({ method: 'DELETE' }),
-    );
   });
 });

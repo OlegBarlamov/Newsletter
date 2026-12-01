@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { App } from '../App';
 
 export const json = (body: unknown, status = 200) =>
-  new Response(status === 204 ? null : JSON.stringify(body), {
+  new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
   });
@@ -27,8 +27,6 @@ export function mockFetch(handler: Handler) {
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
-
-export const emptyReadingList = { items: [], nextCursor: null, total: 0 };
 
 export function renderApp(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

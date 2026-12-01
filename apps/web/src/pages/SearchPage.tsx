@@ -120,12 +120,7 @@ export function SearchPage() {
           ) : (
             <section aria-label={q ? 'Search results' : 'Top stories'} className="space-y-4">
               {results.map((r) => (
-                <ArticleCard
-                  key={r.url}
-                  article={r}
-                  analysisId={r.analysisId}
-                  readingListId={r.readingListId}
-                />
+                <ArticleCard key={r.url} article={r} analysisId={r.analysisId} />
               ))}
               {feed.isFetchNextPageError && !isCursorExpired(feed.error) ? (
                 <ErrorState

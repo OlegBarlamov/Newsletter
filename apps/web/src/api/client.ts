@@ -1,15 +1,12 @@
 import {
-  AddToReadingListResponseSchema,
-  AnalysisDetailSchema,
+  AnalysisSchema,
   AnalyzeResponseSchema,
   ErrorResponseSchema,
   HealthResponseSchema,
   HistoryResponseSchema,
-  ReadingListResponseSchema,
   SearchResponseSchema,
   SourcesResponseSchema,
   type ArticleRef,
-  type ArticleSnapshot,
   type HistoryQuery,
   type SearchQuery,
 } from '@news-insight/shared';
@@ -97,14 +94,7 @@ export const api = {
   history: (query: HistoryParams, signal?: AbortSignal) =>
     request(HistoryResponseSchema, `/analyses${toQueryString(query)}`, { signal }),
   analysis: (id: string, signal?: AbortSignal) =>
-    request(AnalysisDetailSchema, `/analyses/${encodeURIComponent(id)}`, { signal }),
-  readingList: (query: { cursor?: string; limit?: number }, signal?: AbortSignal) =>
-    request(ReadingListResponseSchema, `/reading-list${toQueryString(query)}`, { signal }),
-  addToReadingList: (article: ArticleSnapshot) =>
-    request(AddToReadingListResponseSchema, '/reading-list', jsonBody('PUT', article)),
-  removeFromReadingList: async (id: string) => {
-    await send(`/reading-list/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
+    request(AnalysisSchema, `/analyses/${encodeURIComponent(id)}`, { signal }),
 };
 
 export const isCursorExpired = (error: unknown) =>

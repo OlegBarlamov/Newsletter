@@ -1,12 +1,9 @@
 import type {
-  AddToReadingListResponse,
-  AnalysisDetail,
   AnalyzeResponse,
   ArticleRef,
   ErrorResponse,
   HealthResponse,
   HistoryResponse,
-  ReadingListResponse,
   SearchResponse,
 } from '@news-insight/shared';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@news-insight/shared';
@@ -302,90 +299,14 @@ describe('API (mock services)', () => {
     expect(unknown.json<ErrorResponse>().error.code).toBe('NOT_FOUND');
   });
 
-  describe('To Read list', () => {
-    const put = (body: unknown) =>
-      app.inject({ method: 'PUT', url: '/api/reading-list', payload: body as object });
-
-    it('PUT is idempotent by normalized URL and never stores fullText', async () => {
-      const first = await put(article({ fullText: 'Long body.' }));
-      expect(first.statusCode).toBe(201);
-      const a = first.json<AddToReadingListResponse>();
-      expect(a.created).toBe(true);
-      expect(a.item.article.title).toBe('Library opens with record attendance');
-      expect(a.item.article).not.toHaveProperty('fullText');
-      expect(a.item.addedAt).toEqual(expect.any(String));
-
-      const second = await put(
-        article({ url: 'https://EXAMPLE.com/test/positive-story/?utm_x=1' }),
-      );
-      expect(second.statusCode).toBe(200);
-      const b = second.json<AddToReadingListResponse>();
-      expect(b).toEqual({ item: a.item, created: false });
-
-      const list = (await app.inject('/api/reading-list')).json<ReadingListResponse>();
-      expect(list.items).toHaveLength(1);
-      expect(list.total).toBe(1);
-
-      expect((await put({ url: 'nope' })).statusCode).toBe(400);
-    });
-
-    it('GET pages newest-added first and carries analysisId', async () => {
-      for (const n of [1, 2, 3]) {
-        await put(article({ url: `https://example.com/test/saved-${n}`, title: `Saved ${n}` }));
-      }
-      const { analysis } = (
-        await analyze(article({ url: 'https://example.com/test/saved-2', title: 'Saved 2' }))
-      ).json<AnalyzeResponse>();
-
-      const page1 = (await app.inject('/api/reading-list?limit=2')).json<ReadingListResponse>();
-      expect(page1.items.map((i) => i.article.title)).toEqual(['Saved 3', 'Saved 2']);
-      expect(page1.items[1]?.analysisId).toBe(analysis.id);
-      expect(page1.items[0]).not.toHaveProperty('analysisId');
-      expect(page1.total).toBe(3);
-
-      const page2 = (
-        await app.inject(`/api/reading-list?limit=2&cursor=${page1.nextCursor}`)
-      ).json<ReadingListResponse>();
-      expect(page2.items.map((i) => i.article.title)).toEqual(['Saved 1']);
-      expect(page2.nextCursor).toBeNull();
-    });
-
-    it('DELETE returns 204, then 404 with the error shape', async () => {
-      const { item } = (await put(article())).json<AddToReadingListResponse>();
-      const del = await app.inject({ method: 'DELETE', url: `/api/reading-list/${item.id}` });
-      expect(del.statusCode).toBe(204);
-      expect(del.body).toBe('');
-
-      const again = await app.inject({ method: 'DELETE', url: `/api/reading-list/${item.id}` });
-      expect(again.statusCode).toBe(404);
-      expect(again.json<ErrorResponse>().error.code).toBe('NOT_FOUND');
-
-      const list = (await app.inject('/api/reading-list')).json<ReadingListResponse>();
-      expect(list).toEqual({ items: [], nextCursor: null, total: 0 });
-    });
-
-    it('search results and analysis detail carry readingListId', async () => {
-      const { results } = await searchPage('/api/search?q=solar');
-      const target = results[0]!;
-      expect(target).not.toHaveProperty('readingListId');
-      const { item } = (await put(target)).json<AddToReadingListResponse>();
-
-      const after = await searchPage('/api/search?q=solar');
-      expect(after.results[0]?.readingListId).toBe(item.id);
-
-      const { analysis } = (await analyze(target)).json<AnalyzeResponse>();
-      const detail = (await app.inject(`/api/analyses/${analysis.id}`)).json<AnalysisDetail>();
-      expect(detail.readingListId).toBe(item.id);
-    });
-
-    it('flags reflect the current state on later pages of a snapshot', async () => {
-      const first = await searchPage('/api/search');
-      const second = await searchPage(`/api/search?cursor=${first.nextCursor}`);
-      const target = second.results[0]!;
-      const { item } = (await put(target)).json<AddToReadingListResponse>();
-      const again = await searchPage(`/api/search?cursor=${first.nextCursor}`);
-      expect(again.results[0]?.readingListId).toBe(item.id);
-    });
+  it('flags reflect the current state on later pages of a snapshot', async () => {
+    const first = await searchPage('/api/search');
+    const second = await searchPage(`/api/search?cursor=${first.nextCursor}`);
+    const target = second.results[0]!;
+    expect(target).not.toHaveProperty('analysisId');
+    const { analysis } = (await analyze(target)).json<AnalyzeResponse>();
+    const again = await searchPage(`/api/search?cursor=${first.nextCursor}`);
+    expect(again.results[0]?.analysisId).toBe(analysis.id);
   });
 });
 

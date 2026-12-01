@@ -6,10 +6,6 @@ export class InMemoryTable<T extends { id: string }> {
   private rows = new Map<string, T>();
   private nextId = 1;
 
-  get size() {
-    return this.rows.size;
-  }
-
   values() {
     return this.rows.values();
   }
@@ -32,10 +28,6 @@ export class InMemoryTable<T extends { id: string }> {
   replace(row: T) {
     this.rows.set(row.id, row);
     return row;
-  }
-
-  delete(id: string) {
-    return this.rows.delete(id);
   }
 
   /** Capture the current state; calling the returned function restores it. */

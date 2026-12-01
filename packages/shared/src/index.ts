@@ -74,12 +74,6 @@ export type AnalyzeResponse = z.infer<typeof AnalyzeResponseSchema>;
 export const AnalysisIdParamsSchema = z.object({ id: z.string().min(1).max(100) });
 export type AnalysisIdParams = z.infer<typeof AnalysisIdParamsSchema>;
 
-/** Detail view of an analysis; also says whether the article is on the To Read list. */
-export const AnalysisDetailSchema = AnalysisSchema.extend({
-  readingListId: z.string().optional(),
-});
-export type AnalysisDetail = z.infer<typeof AnalysisDetailSchema>;
-
 // ---------------------------------------------------------------------------
 // Pagination ("Load more", SPEC §4 / §6)
 // ---------------------------------------------------------------------------
@@ -106,7 +100,7 @@ const NextCursorSchema = z.string().nullable();
 
 /**
  * The recency window is fixed server-side (`SEARCH_MAX_AGE_DAYS`), not a request param.
- * Unknown params (e.g. a legacy `days=7` from an old bookmark) are stripped, not rejected.
+ * Unknown params (e.g. a legacy `days=7` from an old saved link) are stripped, not rejected.
  */
 export const SearchQuerySchema = PaginationQuerySchema.extend({
   /** Empty means the latest feed ("Top stories"). */
@@ -118,8 +112,6 @@ export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 export const SearchResultSchema = ArticleRefSchema.extend({
   /** Present when this article has already been analyzed. */
   analysisId: z.string().optional(),
-  /** Present when this article is on the To Read list. */
-  readingListId: z.string().optional(),
 });
 export type SearchResult = z.infer<typeof SearchResultSchema>;
 
@@ -153,41 +145,6 @@ export const HistoryResponseSchema = z.object({
   nextCursor: NextCursorSchema,
 });
 export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
-
-// ---------------------------------------------------------------------------
-// To Read list
-// ---------------------------------------------------------------------------
-
-export const ReadingListItemSchema = z.object({
-  id: z.string().min(1),
-  article: ArticleSnapshotSchema,
-  addedAt: z.iso.datetime({ offset: true }),
-  analysisId: z.string().optional(),
-});
-export type ReadingListItem = z.infer<typeof ReadingListItemSchema>;
-
-export const ReadingListQuerySchema = PaginationQuerySchema;
-export type ReadingListQuery = PaginationQuery;
-
-export const ReadingListResponseSchema = z.object({
-  items: z.array(ReadingListItemSchema),
-  nextCursor: NextCursorSchema,
-  /** Total number of saved articles (for the nav badge). */
-  total: z.number().int().min(0),
-});
-export type ReadingListResponse = z.infer<typeof ReadingListResponseSchema>;
-
-/** `PUT /api/reading-list` takes an ArticleRef; `fullText` is ignored. */
-export const AddToReadingListRequestSchema = ArticleRefSchema;
-
-export const AddToReadingListResponseSchema = z.object({
-  item: ReadingListItemSchema,
-  /** `false` when the normalized URL was already saved (idempotent). */
-  created: z.boolean(),
-});
-export type AddToReadingListResponse = z.infer<typeof AddToReadingListResponseSchema>;
-
-export const ReadingListIdParamsSchema = z.object({ id: z.string().min(1).max(100) });
 
 // ---------------------------------------------------------------------------
 // Sources & health

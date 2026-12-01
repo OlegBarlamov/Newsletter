@@ -9,7 +9,6 @@ import { DEFAULT_SEARCH_MAX_AGE_DAYS } from './config';
 import { ApiError } from './lib/errors';
 import { analysesRoutes } from './routes/analyses';
 import { healthRoutes } from './routes/health';
-import { readingListRoutes } from './routes/readingList';
 import { searchRoutes } from './routes/search';
 import { sourcesRoutes } from './routes/sources';
 import { createInMemoryRepositories } from './repositories/inMemory';
@@ -24,7 +23,7 @@ export interface AppDeps {
   searchService: SearchService;
   searchSnapshots: SearchSnapshotCache;
   analysisService: AnalysisService;
-  /** Persistence (articles, analyses, To Read list). Defaults to in-memory. */
+  /** Persistence (articles, analyses). Defaults to in-memory. */
   repositories: Repositories;
   /** Search recency window in days (`SEARCH_MAX_AGE_DAYS`), applied to every source. */
   searchMaxAgeDays: number;
@@ -85,7 +84,6 @@ export async function buildApp(options: BuildAppOptions = {}) {
       await api.register(sourcesRoutes, deps);
       await api.register(searchRoutes, deps);
       await api.register(analysesRoutes, deps);
-      await api.register(readingListRoutes, deps);
     },
     { prefix: '/api' },
   );

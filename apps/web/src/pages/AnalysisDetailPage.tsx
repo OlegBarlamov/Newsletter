@@ -2,7 +2,6 @@ import { Link, useParams } from 'react-router';
 import { ApiRequestError } from '../api/client';
 import { useAnalysis } from '../api/hooks';
 import { AnalysisPanel } from '../components/AnalysisPanel';
-import { BookmarkButton } from '../components/BookmarkButton';
 import { AnalysisPanelSkeleton, ErrorState, Skeleton } from '../components/StateViews';
 import { formatDateTime } from '../lib/format';
 import { linkClass } from '../lib/styles';
@@ -33,22 +32,14 @@ export function AnalysisDetailPage() {
         />
       ) : (
         <article className="rounded-card border border-slate-200 bg-white p-4 shadow-card sm:p-6">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                <span className="font-medium text-slate-700">{analysis.data.article.outlet}</span>
-                <span aria-hidden="true">·</span>
-                <span>published {formatDateTime(analysis.data.article.publishedAt)}</span>
-              </div>
-              <h1 className="mt-1 mb-4 text-xl font-semibold break-words text-slate-900 sm:text-2xl">
-                {analysis.data.article.title}
-              </h1>
-            </div>
-            <BookmarkButton
-              article={analysis.data.article}
-              readingListId={analysis.data.readingListId}
-            />
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+            <span className="font-medium text-slate-700">{analysis.data.article.outlet}</span>
+            <span aria-hidden="true">·</span>
+            <span>published {formatDateTime(analysis.data.article.publishedAt)}</span>
           </div>
+          <h1 className="mt-1 mb-4 text-xl font-semibold break-words text-slate-900 sm:text-2xl">
+            {analysis.data.article.title}
+          </h1>
           <AnalysisPanel analysis={analysis.data} />
         </article>
       )}

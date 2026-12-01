@@ -10,3 +10,7 @@ data/
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Local only
+FOLLOW_UPS.md
+.claude/settings.local.json

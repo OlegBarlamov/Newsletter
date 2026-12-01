@@ -37,22 +37,8 @@ export interface AnalysisRecord {
   createdAt: string;
 }
 
-/** `reading_list` row: a snapshot of the article at the time it was saved. */
-export interface ReadingListRecord {
-  id: string;
-  urlNormalized: string;
-  url: string;
-  title: string;
-  sourceId: string;
-  outlet: string;
-  publishedAt: string | null;
-  snippet: string | null;
-  addedAt: string;
-}
-
 export type NewArticle = Omit<ArticleRecord, 'id'>;
 export type NewAnalysis = Omit<AnalysisRecord, 'id'>;
-export type NewReadingListEntry = Omit<ReadingListRecord, 'id'>;
 
 /** An analysis joined with its article (what history and detail views need). */
 export interface AnalysisWithArticle {
@@ -114,22 +100,9 @@ export interface AnalysisRepository {
   findIdsByNormalizedUrls(urlsNormalized: string[]): Promise<Map<string, string>>;
 }
 
-export interface ReadingListRepository {
-  /** Insert, or return the existing entry with the same `urlNormalized` unchanged. */
-  add(entry: NewReadingListEntry): Promise<{ record: ReadingListRecord; created: boolean }>;
-  /** `false` if no entry has this id. */
-  remove(id: string): Promise<boolean>;
-  /** Newest-added first; keyset on (`addedAt`, `id`). */
-  list(page: PageRequest): Promise<Page<ReadingListRecord>>;
-  count(): Promise<number>;
-  /** Normalized URL -> entry id, for the URLs that are saved (search-result flags). */
-  findIdsByNormalizedUrls(urlsNormalized: string[]): Promise<Map<string, string>>;
-}
-
 export interface RepositorySet {
   articles: ArticleRepository;
   analyses: AnalysisRepository;
-  readingList: ReadingListRepository;
 }
 
 export interface Repositories extends RepositorySet {

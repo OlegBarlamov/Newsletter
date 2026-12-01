@@ -1,6 +1,6 @@
 import {
-  AnalysisDetailSchema,
   AnalysisIdParamsSchema,
+  AnalysisSchema,
   AnalyzeRequestSchema,
   AnalyzeResponseSchema,
   HistoryQuerySchema,
@@ -13,7 +13,7 @@ import { decodeKeysetCursor, encodeKeysetCursor } from '../repositories/keysetCu
 import { toAnalysis } from '../repositories/mappers';
 
 export const analysesRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
-  const { analyses, readingList } = deps.repositories;
+  const { analyses } = deps.repositories;
 
   app.post(
     '/analyses',
@@ -33,14 +33,11 @@ export const analysesRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) 
 
   app.get(
     '/analyses/:id',
-    { schema: { params: AnalysisIdParamsSchema, response: { 200: AnalysisDetailSchema } } },
+    { schema: { params: AnalysisIdParamsSchema, response: { 200: AnalysisSchema } } },
     async (req) => {
       const found = await analyses.getById(req.params.id);
       if (!found) throw notFound(`Analysis ${req.params.id} not found`);
-      const key = found.article.urlNormalized;
-      const readingListId = (await readingList.findIdsByNormalizedUrls([key])).get(key);
-      const analysis = toAnalysis(found);
-      return readingListId ? { ...analysis, readingListId } : analysis;
+      return toAnalysis(found);
     },
   );
 };

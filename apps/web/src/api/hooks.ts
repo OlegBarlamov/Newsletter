@@ -1,23 +1,13 @@
-import type { ArticleRef, ArticleSnapshot, HistoryQuery } from '@news-insight/shared';
+import type { ArticleRef, HistoryQuery, SearchResponse } from '@news-insight/shared';
 import {
-  infiniteQueryOptions,
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { errorMessage } from '../lib/format';
-import { useToast } from '../lib/toast';
-import {
-  AFFECTED_BY_READING_LIST,
-  ANALYSIS_DETAIL_PREFIX,
-  patchArticleFlags,
-  patchReadingListMembership,
-  READING_LIST_KEY,
-  SEARCH_PREFIX,
-} from './articleCache';
 import { api, isCursorExpired } from './client';
 
 export type HistoryFilter = Pick<HistoryQuery, 'q' | 'sentiment' | 'sourceId'>;
@@ -27,10 +17,9 @@ export interface SearchCriteria {
 
 export const queryKeys = {
   sources: ['sources'] as const,
-  search: (criteria: SearchCriteria) => [...SEARCH_PREFIX, criteria] as const,
+  search: (criteria: SearchCriteria) => ['search', criteria] as const,
   history: (filter: HistoryFilter) => ['analyses', 'list', filter] as const,
-  analysis: (id: string) => [...ANALYSIS_DETAIL_PREFIX, id] as const,
-  readingList: READING_LIST_KEY,
+  analysis: (id: string) => ['analyses', 'detail', id] as const,
 };
 
 /** Shared "Load more" plumbing: the cursor of the next page, or `undefined` at the end. */
@@ -83,85 +72,27 @@ export function useAnalysis(id: string) {
   });
 }
 
-const readingListQuery = infiniteQueryOptions({
-  queryKey: queryKeys.readingList,
-  queryFn: ({ pageParam, signal }) => api.readingList({ cursor: pageParam }, signal),
-  ...cursorPaging,
-});
-
-export const useReadingList = () => useInfiniteQuery(readingListQuery);
-
-/** Total saved articles, for the nav badge (`undefined` until loaded). */
-export function useReadingListCount() {
-  return useInfiniteQuery(readingListQuery).data?.pages[0]?.total;
-}
-
 export function useAnalyze() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ article }: { article: ArticleRef; readingListId?: string }) =>
-      api.analyze(article),
-    onSuccess: ({ analysis }, { article, readingListId }) => {
-      queryClient.setQueryData(
-        queryKeys.analysis(analysis.id),
-        readingListId ? { ...analysis, readingListId } : analysis,
+    mutationFn: (article: ArticleRef) => api.analyze(article),
+    onSuccess: ({ analysis }, article) => {
+      queryClient.setQueryData(queryKeys.analysis(analysis.id), analysis);
+      // Flag the article as analyzed in every cached search page that shows it.
+      queryClient.setQueriesData<InfiniteData<SearchResponse>>({ queryKey: ['search'] }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                results: page.results.map((r) =>
+                  r.url === article.url ? { ...r, analysisId: analysis.id } : r,
+                ),
+              })),
+            }
+          : data,
       );
-      patchArticleFlags(queryClient, article.url, { analysisId: analysis.id });
       void queryClient.invalidateQueries({ queryKey: ['analyses', 'list'] });
     },
-  });
-}
-
-/** Placeholder id while a save is in flight (the button is disabled meanwhile). */
-const PENDING_ID = 'pending';
-
-const toSnapshot = ({ url, title, sourceId, outlet, publishedAt, snippet }: ArticleRef) =>
-  ({ url, title, sourceId, outlet, publishedAt, snippet }) satisfies ArticleSnapshot;
-
-/**
- * Add to / remove from the To Read list with an optimistic update of every cached view of the
- * article, rolled back if the request fails. Pass the current `readingListId` (if saved).
- */
-export function useToggleReadingList() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  return useMutation({
-    mutationFn: async ({
-      article,
-      readingListId,
-    }: {
-      article: ArticleRef;
-      readingListId?: string;
-    }) => {
-      if (readingListId) {
-        await api.removeFromReadingList(readingListId);
-        return null;
-      }
-      return (await api.addToReadingList(toSnapshot(article))).item;
-    },
-    onMutate: async ({ article, readingListId }) => {
-      await Promise.all(
-        AFFECTED_BY_READING_LIST.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-      );
-      const previous = AFFECTED_BY_READING_LIST.flatMap((queryKey) =>
-        queryClient.getQueriesData({ queryKey }),
-      );
-      patchArticleFlags(queryClient, article.url, {
-        readingListId: readingListId ? null : PENDING_ID,
-      });
-      patchReadingListMembership(queryClient, article.url, readingListId ? 'removed' : 'added');
-      return { previous };
-    },
-    onError: (error, _variables, context) => {
-      for (const [queryKey, data] of context?.previous ?? []) {
-        queryClient.setQueryData(queryKey, data);
-      }
-      toast.show(`Couldn’t update To Read: ${errorMessage(error)}`, 'error');
-    },
-    onSuccess: (item, { article }) => {
-      if (item) patchArticleFlags(queryClient, article.url, { readingListId: item.id });
-      toast.show(item ? 'Saved to To Read' : 'Removed from To Read');
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.readingList }),
   });
 }

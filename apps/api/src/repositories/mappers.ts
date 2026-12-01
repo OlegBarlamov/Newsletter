@@ -1,17 +1,10 @@
-import type {
-  Analysis,
-  AnalysisOutput,
-  ArticleSnapshot,
-  ReadingListItem,
-} from '@news-insight/shared';
+import type { Analysis, AnalysisOutput, ArticleSnapshot } from '@news-insight/shared';
 import type {
   AnalysisRecord,
   AnalysisWithArticle,
   ArticleRecord,
   NewAnalysis,
   NewArticle,
-  NewReadingListEntry,
-  ReadingListRecord,
 } from './types';
 
 // ---------------------------------------------------------------------------
@@ -49,13 +42,6 @@ export const toAnalysis = ({ analysis, article }: AnalysisWithArticle): Analysis
   createdAt: analysis.createdAt,
 });
 
-export const toReadingListItem = (r: ReadingListRecord, analysisId?: string): ReadingListItem => ({
-  id: r.id,
-  article: toArticleSnapshot(r),
-  addedAt: r.addedAt,
-  ...(analysisId && { analysisId }),
-});
-
 // ---------------------------------------------------------------------------
 // API input -> new records
 // ---------------------------------------------------------------------------
@@ -79,8 +65,3 @@ export const toNewAnalysis = (
   sentimentRationale: output.sentiment.rationale,
   ...fields,
 });
-
-export const toNewReadingListEntry = (
-  snapshot: ArticleSnapshot,
-  fields: Pick<ReadingListRecord, 'urlNormalized' | 'addedAt'>,
-): NewReadingListEntry => ({ ...toArticleSnapshot(snapshot), ...fields });

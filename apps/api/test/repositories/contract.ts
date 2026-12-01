@@ -3,7 +3,6 @@ import type {
   AnalysisRecord,
   NewAnalysis,
   NewArticle,
-  NewReadingListEntry,
   PageRequest,
   Repositories,
   RepositorySet,
@@ -179,63 +178,6 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
       });
     });
 
-    describe('reading list', () => {
-      it('adds idempotently by normalized URL', async () => {
-        const first = await repos.readingList.add(newEntry('a'));
-        expect(first).toEqual({
-          record: { ...newEntry('a'), id: expect.any(String) },
-          created: true,
-        });
-        const second = await repos.readingList.add(
-          newEntry('a', { title: 'Other', addedAt: at(9) }),
-        );
-        expect(second).toEqual({ record: first.record, created: false });
-        expect(await repos.readingList.count()).toBe(1);
-      });
-
-      it('removes by id, counts, and lists newest-added first with a keyset', async () => {
-        const records = [];
-        for (const [i, minute] of [1, 2, 2, 3].entries()) {
-          records.push(
-            (await repos.readingList.add(newEntry(`r${i}`, { addedAt: at(minute) }))).record,
-          );
-        }
-        expect(await repos.readingList.count()).toBe(4);
-
-        const all = (await repos.readingList.list({ limit: 50 })).items;
-        expect(all[0]?.id).toBe(records[3]?.id);
-        expect(all.at(-1)?.id).toBe(records[0]?.id);
-        expect(all.map((r) => r.addedAt)).toEqual([...all.map((r) => r.addedAt)].sort().reverse());
-        const paged = await collect((page) => repos.readingList.list(page), 1);
-        expect(paged.map((r) => r.id)).toEqual(all.map((r) => r.id));
-        expect((await repos.readingList.list({ limit: 4 })).next).toBeNull();
-
-        expect(await repos.readingList.remove(records[1]!.id)).toBe(true);
-        expect(await repos.readingList.remove(records[1]!.id)).toBe(false);
-        expect(await repos.readingList.remove('999')).toBe(false);
-        expect(await repos.readingList.count()).toBe(3);
-        const remaining = (await repos.readingList.list({ limit: 50 })).items.map((r) => r.id);
-        expect(remaining).not.toContain(records[1]!.id);
-
-        // Re-adding a removed URL creates a new entry.
-        const readded = await repos.readingList.add(newEntry('r1', { addedAt: at(10) }));
-        expect(readded.created).toBe(true);
-        expect(readded.record.id).not.toBe(records[1]!.id);
-      });
-
-      it('returns an empty page when empty', async () => {
-        expect(await repos.readingList.list({ limit: 10 })).toEqual({ items: [], next: null });
-        expect(await repos.readingList.count()).toBe(0);
-      });
-
-      it('looks up entry ids by normalized URL in a batch', async () => {
-        const { record } = await repos.readingList.add(newEntry('a'));
-        const ids = await repos.readingList.findIdsByNormalizedUrls([url('a'), url('unknown')]);
-        expect(ids).toEqual(new Map([[url('a'), record.id]]));
-        expect(await repos.readingList.findIdsByNormalizedUrls([])).toEqual(new Map());
-      });
-    });
-
     describe('transaction', () => {
       it('commits and returns the result of fn', async () => {
         const result = await repos.transaction(async (tx) => {
@@ -245,9 +187,8 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
         expect((await repos.analyses.getById(result.id))?.analysis).toEqual(result);
       });
 
-      it('rolls back writes to all three stores when fn throws', async () => {
+      it('rolls back writes to both stores when fn throws', async () => {
         const kept = await repos.articles.upsertByNormalizedUrl(newArticle('kept'));
-        const keptEntry = (await repos.readingList.add(newEntry('kept'))).record;
 
         const boom = new Error('boom');
         await expect(
@@ -255,8 +196,6 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
             const article = await tx.articles.upsertByNormalizedUrl(newArticle('new'));
             await tx.articles.upsertByNormalizedUrl(newArticle('kept', { title: 'Changed' }));
             await tx.analyses.insertIfAbsent(newAnalysis(article.id));
-            await tx.readingList.add(newEntry('new'));
-            await tx.readingList.remove(keptEntry.id);
             throw boom;
           }),
         ).rejects.toBe(boom);
@@ -265,8 +204,6 @@ export function runRepositoryContract(name: string, makeRepos: () => Promise<Rep
         expect(await repos.articles.findByNormalizedUrl(url('kept'))).toEqual(kept);
         expect((await repos.analyses.list({}, { limit: 50 })).items).toEqual([]);
         expect(await repos.analyses.findIdsByNormalizedUrls([url('new')])).toEqual(new Map());
-        expect(await repos.readingList.count()).toBe(1);
-        expect((await repos.readingList.list({ limit: 50 })).items).toEqual([keptEntry]);
 
         // Still usable afterwards.
         await repos.transaction(async (tx) => {
@@ -315,11 +252,6 @@ function newAnalysis(articleId: string, overrides: Partial<NewAnalysis> = {}): N
     createdAt: at(0),
     ...overrides,
   };
-}
-
-function newEntry(slug: string, overrides: Partial<NewReadingListEntry> = {}): NewReadingListEntry {
-  const { contentText: _c, contentStatus: _s, fetchedAt: _f, ...snapshot } = newArticle(slug);
-  return { ...snapshot, addedAt: at(0), ...overrides };
 }
 
 /** Upsert an article and insert its analysis. */
