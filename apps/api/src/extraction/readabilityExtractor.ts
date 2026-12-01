@@ -7,7 +7,8 @@ import type { ContentExtractor, ExtractedContent } from './types';
 
 /** Block elements that start a new paragraph in the plain text. */
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, tr, br';
-const PARAGRAPH = ' '; // temporary marker, split on below
+/** Unicode paragraph separator: a temporary marker that never appears in page text. */
+const PARAGRAPH = '\u2029';
 
 export interface ReadabilityExtractorOptions {
   /** `MIN_FULLTEXT_CHARS`: shorter extracted text counts as partial. */
