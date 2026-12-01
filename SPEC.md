@@ -22,7 +22,7 @@
 | Topic          | Decision                                                                                                                                                                   | Why                                                                     |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Hosting        | **Vercel Hobby**: the web app is static (Vite); the API is one Vercel Function that wraps the Fastify app.                                                                 | Free, and it's the host the brief names.                                |
-| Database       | **Postgres** through Drizzle. **Neon** in production; **PGlite** (embedded) locally and in tests.                                                                          | One engine, no local setup, no Docker.                                  |
+| Database       | **Postgres** through Drizzle. **Docker Compose** Postgres locally, **Neon** in production; **PGlite** in memory only for tests.                                            | One engine everywhere; tests need no Docker.                            |
 | News source    | Exactly one, chosen by `NEWS_SOURCE=mock\|gnews`, behind a `NewsSource` interface (`latest`, `search`). **GNews** in production. Adding a provider = one adapter + one line. | Simple now, extensible later.                                           |
 | Source errors  | A failing source (including quota) returns **503 `SOURCE_UNAVAILABLE`** with a message that is safe to show.                                                               | One clear error path.                                                   |
 | LLM            | **OpenAI**, one request (Responses API) for the summary and the sentiment, as structured output with a strict JSON schema; the schema puts the rationale before the label. Then a hand-written check (`parseAnalysisOutput`, including label/score consistency) and one retry. Output is always in English. Model from env. A mock for dev and tests. | Required by the brief; no hand-parsing.                                 |
@@ -40,7 +40,7 @@ apps/api         Fastify (buildApp) → Vercel Function | local server
   extraction/      ContentExtractor: mock | safe fetch + Readability → full, partial, paywalled or failed
   llm/             LlmClient: mock | openai; prompt; output check + retry
   services/        analysisService.ts: stored result → extract → LLM → save
-  db/              Drizzle schema, createDatabase (PGlite or postgres.js), migrate script
+  db/              Drizzle schema, createDatabase (postgres.js, or PGlite in memory for tests), migrate script
   repositories/    one file per repository: interface + Drizzle implementation
   routes/          health, search, analyses
   app.ts           builds every dependency in one place
@@ -75,7 +75,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## 6. Config (`.env`; `.env.example` lists names only)
 
-`DATABASE_URL` (unset = PGlite at `./data/pglite`; `memory://` = PGlite in memory, for tests; else a Postgres URL) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
+`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Neon in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
 
 The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `NEWS_SOURCE=gnews`.
 

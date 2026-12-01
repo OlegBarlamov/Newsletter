@@ -1,0 +1,24 @@
+# Local development database. `npm run db:up` starts it; the API's default DATABASE_URL points here.
+# The credentials below are for this local container only; production uses Neon.
+name: news-insight
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: news
+      POSTGRES_PASSWORD: news
+      POSTGRES_DB: news_insight
+    ports:
+      # 5433 on the host, so it doesn't clash with a Postgres already running on 5432.
+      - '5433:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U news -d news_insight']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  db-data:

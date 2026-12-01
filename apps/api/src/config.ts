@@ -1,13 +1,16 @@
 /**
  * Server configuration, read from env once at startup. The defaults are full mock mode: no keys,
- * no database, no network. Empty values (`OPENAI_API_KEY=` copied from `.env.example`) count as
- * unset.
+ * no network, and the local Docker database (`npm run db:up`). Empty values (`OPENAI_API_KEY=`
+ * copied from `.env.example`) count as unset.
  */
 export interface Config {
   PORT: number;
   HOST: string;
-  /** Unset = PGlite in `data/pglite`; `memory://` = PGlite in memory (tests); else a Postgres URL. */
-  DATABASE_URL?: string;
+  /**
+   * A Postgres URL. Default = the Docker database (`docker-compose.yml`); `memory://` = PGlite in
+   * memory (tests only); production sets the Neon URL.
+   */
+  DATABASE_URL: string;
 
   /** `mock` = deterministic lexicon analysis; `openai` needs `OPENAI_API_KEY` and `OPENAI_MODEL`. */
   LLM_PROVIDER: 'mock' | 'openai';
@@ -57,7 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config: Config = {
     PORT: int('PORT', 3001),
     HOST: str('HOST') ?? 'localhost',
-    DATABASE_URL: str('DATABASE_URL'),
+    DATABASE_URL: str('DATABASE_URL') ?? 'postgres://news:news@localhost:5433/news_insight',
     LLM_PROVIDER: oneOf('LLM_PROVIDER', ['mock', 'openai'], 'mock'),
     OPENAI_API_KEY: str('OPENAI_API_KEY'),
     OPENAI_MODEL: str('OPENAI_MODEL'),
@@ -70,6 +73,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     MOCK_LATENCY_MS: int('MOCK_LATENCY_MS', 500),
   };
 
+  const url = config.DATABASE_URL;
+  if (url !== 'memory://' && !url.startsWith('postgres://') && !url.startsWith('postgresql://')) {
+    throw new Error('DATABASE_URL must be a postgres:// URL or memory://');
+  }
   if (config.LLM_PROVIDER === 'openai' && !(config.OPENAI_API_KEY && config.OPENAI_MODEL)) {
     throw new Error('OPENAI_API_KEY and OPENAI_MODEL are required when LLM_PROVIDER=openai');
   }

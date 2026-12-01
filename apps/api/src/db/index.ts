@@ -1,4 +1,3 @@
-import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
@@ -12,33 +11,39 @@ import postgres from 'postgres';
 export type Database = PgDatabase<PgQueryResultHKT>;
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
-/** `<repo root>/data/pglite` (gitignored), wherever the API is started from. */
-export const DEFAULT_PGLITE_DIR = fileURLToPath(
-  new URL('../../../../data/pglite', import.meta.url),
-);
 
 /**
  * Open the database named by `DATABASE_URL` and apply the pending migrations:
- * - unset: PGlite stored in `pgliteDir` (default `data/pglite`), so local data survives restarts;
- * - `memory://`: PGlite in memory (tests);
- * - anything else: a Postgres connection string (Neon in production).
+ * - `memory://`: PGlite in memory (tests, so they don't need Docker);
+ * - anything else: a Postgres connection string (the Docker database locally, Neon in production).
  */
 export async function createDatabase(
-  databaseUrl?: string,
-  pgliteDir = DEFAULT_PGLITE_DIR,
+  databaseUrl: string,
 ): Promise<{ db: Database; close(): Promise<void> }> {
-  if (databaseUrl && databaseUrl !== 'memory://') {
-    // `onnotice`: don't log Postgres notices such as "schema already exists" from the migrator.
-    const client = postgres(databaseUrl, { onnotice: () => {} });
-    const db = drizzlePostgres(client);
-    await migratePostgres(db, { migrationsFolder: MIGRATIONS_FOLDER });
-    return { db, close: () => client.end() };
+  if (databaseUrl === 'memory://') {
+    const client = new PGlite();
+    const db = drizzlePglite(client);
+    await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
+    return { db, close: () => client.close() };
   }
 
-  // PGlite creates its own folder but not the missing parents (`data/`).
-  if (!databaseUrl) mkdirSync(pgliteDir, { recursive: true });
-  const client = new PGlite(databaseUrl ?? pgliteDir);
-  const db = drizzlePglite(client);
-  await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
-  return { db, close: () => client.close() };
+  // `onnotice`: don't log Postgres notices such as "schema already exists" from the migrator.
+  const client = postgres(databaseUrl, { onnotice: () => {} });
+  try {
+    await client`select 1`;
+  } catch (error) {
+    await client.end();
+    // Only the host and port: the URL holds the password.
+    const { hostname, port } = new URL(databaseUrl);
+    // A refused connection has an empty message and code `ECONNREFUSED`.
+    const reason = (error as Error).message || (error as { code?: string }).code;
+    // eslint-disable-next-line preserve-caught-error -- the reason is in the message; a `cause` prints a long dump.
+    throw new Error(
+      `Cannot connect to Postgres at ${hostname}:${port || 5432} (${reason}). ` +
+        'Start it with "npm run db:up" or set DATABASE_URL.',
+    );
+  }
+  const db = drizzlePostgres(client);
+  await migratePostgres(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  return { db, close: () => client.end() };
 }

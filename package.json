@@ -19,6 +19,10 @@
     "format:check": "prettier --check .",
     "db:generate": "npm run db:generate -w @news-insight/api",
     "db:migrate": "npm run db:migrate -w @news-insight/api",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v",
+    "db:psql": "docker compose exec db psql -U news news_insight",
     "vercel-build": "npm run db:migrate && npm run build -w @news-insight/web"
   },
   "devDependencies": {

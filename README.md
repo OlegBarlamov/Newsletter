@@ -6,20 +6,29 @@ Search recent news, pick an article, get an AI summary and sentiment, and browse
 
 ## Quick start
 
-Requires Node 22.9+ and npm 10+. Docker is not needed.
+Requires Node 22.9+, npm 10+ and Docker (for the local Postgres).
 
 ```bash
 npm install
-cp .env.example .env        # optional: defaults run with no keys
+npm run db:up               # Postgres in Docker on localhost:5433
 npm run dev                 # API :3001, web http://localhost:5180
 ```
+
+`cp .env.example .env` is optional: the defaults run with no keys.
+
+Database commands:
+
+- `npm run db:up`: start the Postgres container and wait until it is ready.
+- `npm run db:down`: stop it; the data is kept.
+- `npm run db:reset`: stop it and delete the data.
+- `npm run db:psql`: open `psql` in the database.
 
 By default everything is mocked, so no keys are needed:
 
 - `NEWS_SOURCE=mock`: fixture articles.
 - `EXTRACTOR=mock`: content status comes from the URL.
 - `LLM_PROVIDER=mock`: a deterministic fake analysis.
-- `DATABASE_URL` unset: embedded Postgres (PGlite) at `./data/pglite`.
+- `DATABASE_URL` unset: the Docker Postgres from `npm run db:up`.
 
 ## Mock scenarios
 
@@ -55,20 +64,20 @@ Errors share one shape: `{ error: { code, message } }`.
 
 `.env.example` lists the names; keys live only in server env (`.env` locally, Vercel project settings in production) and never reach git or the browser.
 
-| Variable                  | Default        | Meaning                                                   |
-| ------------------------- | -------------- | --------------------------------------------------------- |
-| `DATABASE_URL`            | unset (PGlite) | Postgres URL (Neon); `memory://` = in-memory PGlite       |
-| `LLM_PROVIDER`            | `mock`         | `mock` or `openai`                                        |
-| `OPENAI_API_KEY`          |                | required when `LLM_PROVIDER=openai`                       |
-| `OPENAI_MODEL`            |                | required when `LLM_PROVIDER=openai`                       |
-| `EXTRACTOR`               | `mock`         | `mock` or `readability`                                   |
-| `NEWS_SOURCE`             | `mock`         | `mock` or `gnews`                                         |
-| `GNEWS_API_KEY`           |                | required when `NEWS_SOURCE=gnews`                         |
-| `HEADLINES_CACHE_TTL_MIN` | `180`          | minutes Top stories pages are cached; 0 = off             |
-| `LLM_MAX_INPUT_CHARS`     | `24000`        | article text sent to the LLM is capped here               |
-| `MIN_FULLTEXT_CHARS`      | `1200`         | shorter extracted text counts as partial (not summarized) |
-| `MOCK_LATENCY_MS`         | `500`          | simulated delay in mock mode                              |
-| `PORT`                    | `3001`         | API port                                                  |
+| Variable                  | Default   | Meaning                                                   |
+| ------------------------- | --------- | --------------------------------------------------------- |
+| `DATABASE_URL`            | Docker DB | Postgres URL (Neon); `memory://` = in-memory PGlite       |
+| `LLM_PROVIDER`            | `mock`    | `mock` or `openai`                                        |
+| `OPENAI_API_KEY`          |           | required when `LLM_PROVIDER=openai`                       |
+| `OPENAI_MODEL`            |           | required when `LLM_PROVIDER=openai`                       |
+| `EXTRACTOR`               | `mock`    | `mock` or `readability`                                   |
+| `NEWS_SOURCE`             | `mock`    | `mock` or `gnews`                                         |
+| `GNEWS_API_KEY`           |           | required when `NEWS_SOURCE=gnews`                         |
+| `HEADLINES_CACHE_TTL_MIN` | `180`     | minutes Top stories pages are cached; 0 = off             |
+| `LLM_MAX_INPUT_CHARS`     | `24000`   | article text sent to the LLM is capped here               |
+| `MIN_FULLTEXT_CHARS`      | `1200`    | shorter extracted text counts as partial (not summarized) |
+| `MOCK_LATENCY_MS`         | `500`     | simulated delay in mock mode                              |
+| `PORT`                    | `3001`    | API port                                                  |
 
 ## Deploy (Vercel)
 
@@ -78,7 +87,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## Scripts
 
-`npm run dev` · `npm run build` · `npm run typecheck` · `npm test` · `npm run lint` · `npm run format` · `npm run db:migrate`
+`npm run dev` · `npm run build` · `npm run typecheck` · `npm test` · `npm run lint` · `npm run format` · `npm run db:migrate` · `npm run db:up` / `db:down` / `db:reset` / `db:psql`
 
 ## Adding a news source
 

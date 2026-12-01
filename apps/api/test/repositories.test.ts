@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { AnalysisResult, SentimentLabel } from '@news-insight/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../src/db';
@@ -101,25 +98,5 @@ describe('repositories (PGlite in memory)', () => {
     ]);
     expect(ids).toEqual(new Map([['https://example.com/solar', solar.id]]));
     expect(await repos.analyses.findIdsByNormalizedUrls([])).toEqual(new Map());
-  });
-});
-
-describe('PGlite on disk', () => {
-  it('keeps the data after closing and reopening the database', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'news-insight-pglite-'));
-    try {
-      const first = await createDatabase(undefined, dir);
-      const saved = await createRepositories(first.db).articles.upsertByNormalizedUrl(article('a'));
-      await first.close();
-
-      const second = await createDatabase(undefined, dir); // the migrations run again: no-op
-      const found = await createRepositories(second.db).articles.findByNormalizedUrl(
-        'https://example.com/a',
-      );
-      await second.close();
-      expect(found).toEqual(saved);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
   });
 });
