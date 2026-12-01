@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" ?><rss version="2.0" xmlns:News="https://www.bing.com/news/search?q=openai&amp;format=rss"><channel><title>openai - BingNews</title><link>https://www.bing.com/news/search?q=openai&amp;format=rss</link><description>Search results</description>
+<item><title>OpenAI&#8217;s new model &amp; the &lt;b&gt;chip&lt;/b&gt; race</title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;tid=abc&amp;url=https%3a%2f%2fwww.example-news.com%2ftech%2fopenai-model%3fid%3d42&amp;c=123&amp;mkt=en-us</link><description>&lt;p&gt;OpenAI unveiled a model&amp;nbsp;on Monday &amp;hellip; &lt;a href="x"&gt;more&lt;/a&gt;&lt;/p&gt;</description><pubDate>Sat, 28 Nov 2026 12:46:00 GMT</pubDate><News:Source>The Example Times</News:Source></item>
+<item><title><![CDATA[Regulators eye <i>OpenAI</i> deal]]></title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2fwire.example.org%2fstory%2f7&amp;mkt=en-us</link><description>Short.</description><pubDate>not a date</pubDate><News:Source>Example Wire</News:Source></item>
+<item><title>No date and no source</title><link>https://direct.example.net/a</link><description>Direct link item.</description></item>
+<item><title></title><link>https://direct.example.net/no-title</link></item>
+<item><title>Bad link</title><link>javascript:alert(1)</link></item>
+</channel></rss>

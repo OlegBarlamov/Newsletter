@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+data/
+*.db
+*.db-journal
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+*.tsbuildinfo

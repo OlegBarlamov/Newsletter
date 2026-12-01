@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Atom Blog</title>
+  <link href="https://blog.example.com/" rel="alternate"/>
+  <updated>2026-11-29T10:00:00Z</updated>
+  <entry>
+    <title type="html">Release &amp;lt;v2&amp;gt; is out</title>
+    <link href="https://blog.example.com/feed.atom" rel="self"/>
+    <link href="https://blog.example.com/posts/v2" rel="alternate"/>
+    <id>urn:post:2</id>
+    <published>2026-11-29T09:30:00+01:00</published>
+    <updated>2026-11-29T10:00:00Z</updated>
+    <summary type="html">&lt;p&gt;Version 2 brings &lt;em&gt;speed&lt;/em&gt;.&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <title>Only updated date</title>
+    <link href="https://blog.example.com/posts/v1"/>
+    <id>urn:post:1</id>
+    <updated>2026-11-20T10:00:00Z</updated>
+    <content type="html">Body text here</content>
+    <source><title>Upstream Blog</title></source>
+  </entry>
+</feed>
