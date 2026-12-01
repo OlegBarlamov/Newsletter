@@ -19,6 +19,8 @@ export interface Config {
   /** The one news provider: `mock` (offline fixtures) or `gnews` (needs `GNEWS_API_KEY`). */
   NEWS_SOURCE: 'mock' | 'gnews';
   GNEWS_API_KEY?: string;
+  /** Minutes Top stories pages (`latest`) are cached in memory; 0 turns the cache off. */
+  HEADLINES_CACHE_TTL_MIN: number;
 
   /** Article text sent to the LLM is capped at this many characters (`inputTruncated`). */
   LLM_MAX_INPUT_CHARS: number;
@@ -62,6 +64,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     EXTRACTOR: oneOf('EXTRACTOR', ['mock', 'readability'], 'mock'),
     NEWS_SOURCE: oneOf('NEWS_SOURCE', ['mock', 'gnews'], 'mock'),
     GNEWS_API_KEY: str('GNEWS_API_KEY'),
+    HEADLINES_CACHE_TTL_MIN: int('HEADLINES_CACHE_TTL_MIN', 180),
     LLM_MAX_INPUT_CHARS: int('LLM_MAX_INPUT_CHARS', 24_000),
     MIN_FULLTEXT_CHARS: int('MIN_FULLTEXT_CHARS', 1_200),
     MOCK_LATENCY_MS: int('MOCK_LATENCY_MS', 500),

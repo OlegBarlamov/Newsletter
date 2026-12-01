@@ -73,13 +73,13 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## 6. Config (`.env`; `.env.example` lists names only)
 
-`DATABASE_URL` (unset = PGlite at `./data/pglite`) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
+`DATABASE_URL` (unset = PGlite at `./data/pglite`) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
 
 The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `NEWS_SOURCE=gnews`.
 
 ## 7. Risks
 
-- **GNews free tier**: 10 articles per request, 100 requests a day, a 12-hour delay and 30 days of history. Every search, Top stories load and "Load more" calls it. A short in-memory cache of the top headlines is a possible later step.
+- **GNews free tier**: 10 articles per request, 100 requests a day, a 12-hour delay and 30 days of history. Every search calls it; Top stories pages (including "Load more") are cached in memory for `HEADLINES_CACHE_TTL_MIN` minutes (default 180, 0 = off), per server instance.
 - **Top stories paging**: GNews ranks top headlines rather than sorting them by time, so "Load more" (articles older than the oldest shown) can skip a few stories. Acceptable for this app.
 - **Vercel Function limits** (duration, bundle size with jsdom). Set `maxDuration`; the fallback is Render with Docker.
 - **The per-IP rate limit counts per instance on serverless.** Acceptable for a demo.
