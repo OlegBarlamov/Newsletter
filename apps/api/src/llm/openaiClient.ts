@@ -35,13 +35,18 @@ export class OpenAiLlmClient implements LlmClient {
   private readonly client: OpenAiResponsesApi;
   private readonly log: LlmLog;
 
+  private readonly temperature?: number;
+
   constructor(options: {
     apiKey: string;
     model: string;
+    /** Sent only when set: reasoning models reject a custom temperature. */
+    temperature?: number;
     client?: OpenAiResponsesApi;
     log?: LlmLog;
   }) {
     this.model = options.model;
+    this.temperature = options.temperature;
     this.client =
       options.client ?? new OpenAI({ apiKey: options.apiKey, timeout: 30_000, maxRetries: 1 });
     this.log = options.log ?? { warn: () => {} };
@@ -76,6 +81,7 @@ export class OpenAiLlmClient implements LlmClient {
             },
           },
           store: false,
+          ...(this.temperature === undefined ? {} : { temperature: this.temperature }),
         },
         { signal },
       );

@@ -75,7 +75,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## 6. Config (`.env`; `.env.example` lists names only)
 
-`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Neon in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
+`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Neon in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `OPENAI_TEMPERATURE` (optional) · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
 
 The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `NEWS_SOURCE=gnews`.
 

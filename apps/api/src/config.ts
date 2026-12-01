@@ -16,6 +16,11 @@ export interface Config {
   LLM_PROVIDER: 'mock' | 'openai';
   OPENAI_API_KEY?: string;
   OPENAI_MODEL?: string;
+  /**
+   * 0–2; lower = more repeatable output. Unset = not sent (reasoning models such as the o-series
+   * reject a custom temperature).
+   */
+  OPENAI_TEMPERATURE?: number;
   /** `mock` derives the content status from the URL; `readability` fetches the page. */
   EXTRACTOR: 'mock' | 'readability';
 
@@ -50,6 +55,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     return value;
   };
 
+  const temperature = () => {
+    const raw = str('OPENAI_TEMPERATURE');
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0 || value > 2) {
+      throw new Error('OPENAI_TEMPERATURE must be a number from 0 to 2');
+    }
+    return value;
+  };
+
   const oneOf = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
     const raw = str(key) ?? fallback;
     if (!allowed.includes(raw as T))
@@ -64,6 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     LLM_PROVIDER: oneOf('LLM_PROVIDER', ['mock', 'openai'], 'mock'),
     OPENAI_API_KEY: str('OPENAI_API_KEY'),
     OPENAI_MODEL: str('OPENAI_MODEL'),
+    OPENAI_TEMPERATURE: temperature(),
     EXTRACTOR: oneOf('EXTRACTOR', ['mock', 'readability'], 'mock'),
     NEWS_SOURCE: oneOf('NEWS_SOURCE', ['mock', 'gnews'], 'mock'),
     GNEWS_API_KEY: str('GNEWS_API_KEY'),

@@ -37,6 +37,7 @@ async function createDeps(config: Config, overrides: Partial<AppDeps>, log: LlmL
         new OpenAiLlmClient({
           apiKey: config.OPENAI_API_KEY!,
           model: config.OPENAI_MODEL!,
+          temperature: config.OPENAI_TEMPERATURE,
           log,
         })
       : new MockLlmClient(config.MOCK_LATENCY_MS);

@@ -64,20 +64,21 @@ Errors share one shape: `{ error: { code, message } }`.
 
 `.env.example` lists the names; keys live only in server env (`.env` locally, Vercel project settings in production) and never reach git or the browser.
 
-| Variable                  | Default   | Meaning                                                   |
-| ------------------------- | --------- | --------------------------------------------------------- |
-| `DATABASE_URL`            | Docker DB | Postgres URL (Neon); `memory://` = in-memory PGlite       |
-| `LLM_PROVIDER`            | `mock`    | `mock` or `openai`                                        |
-| `OPENAI_API_KEY`          |           | required when `LLM_PROVIDER=openai`                       |
-| `OPENAI_MODEL`            |           | required when `LLM_PROVIDER=openai`                       |
-| `EXTRACTOR`               | `mock`    | `mock` or `readability`                                   |
-| `NEWS_SOURCE`             | `mock`    | `mock` or `gnews`                                         |
-| `GNEWS_API_KEY`           |           | required when `NEWS_SOURCE=gnews`                         |
-| `HEADLINES_CACHE_TTL_MIN` | `180`     | minutes Top stories pages are cached; 0 = off             |
-| `LLM_MAX_INPUT_CHARS`     | `24000`   | article text sent to the LLM is capped here               |
-| `MIN_FULLTEXT_CHARS`      | `1200`    | shorter extracted text counts as partial (not summarized) |
-| `MOCK_LATENCY_MS`         | `500`     | simulated delay in mock mode                              |
-| `PORT`                    | `3001`    | API port                                                  |
+| Variable                  | Default   | Meaning                                                        |
+| ------------------------- | --------- | -------------------------------------------------------------- |
+| `DATABASE_URL`            | Docker DB | Postgres URL (Neon); `memory://` = in-memory PGlite            |
+| `LLM_PROVIDER`            | `mock`    | `mock` or `openai`                                             |
+| `OPENAI_API_KEY`          |           | required when `LLM_PROVIDER=openai`                            |
+| `OPENAI_MODEL`            |           | required when `LLM_PROVIDER=openai`                            |
+| `OPENAI_TEMPERATURE`      |           | 0–2, e.g. `0.2`; unset = not sent (reasoning models reject it) |
+| `EXTRACTOR`               | `mock`    | `mock` or `readability`                                        |
+| `NEWS_SOURCE`             | `mock`    | `mock` or `gnews`                                              |
+| `GNEWS_API_KEY`           |           | required when `NEWS_SOURCE=gnews`                              |
+| `HEADLINES_CACHE_TTL_MIN` | `180`     | minutes Top stories pages are cached; 0 = off                  |
+| `LLM_MAX_INPUT_CHARS`     | `24000`   | article text sent to the LLM is capped here                    |
+| `MIN_FULLTEXT_CHARS`      | `1200`    | shorter extracted text counts as partial (not summarized)      |
+| `MOCK_LATENCY_MS`         | `500`     | simulated delay in mock mode                                   |
+| `PORT`                    | `3001`    | API port                                                       |
 
 ## Deploy (Vercel)
 

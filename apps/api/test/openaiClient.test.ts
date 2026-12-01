@@ -85,6 +85,18 @@ describe('OpenAiLlmClient', () => {
     expect(userMessage(create, 1)).not.toContain(tag);
   });
 
+  it('sends the temperature only when it is configured', async () => {
+    const create = vi.fn<Create>(async () => json(VALID));
+    const llm = new OpenAiLlmClient({
+      apiKey: 'test',
+      model: 'test-model',
+      temperature: 0.2,
+      client: { responses: { create } },
+    });
+    await llm.analyze(INPUT);
+    expect(create.mock.calls[0]![0]).toHaveProperty('temperature', 0.2);
+  });
+
   it('retries once when the output is invalid', async () => {
     const { llm, create } = clientWith(json('{ not json'), json(VALID));
     await expect(llm.analyze(INPUT)).resolves.toEqual(VALID);
