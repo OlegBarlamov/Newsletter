@@ -1,5 +1,7 @@
+import path from 'node:path';
+import fastifyStatic from '@fastify/static';
 import type { ErrorResponse } from '@news-insight/shared';
-import Fastify, { type FastifyServerOptions } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { type Config, loadConfig } from './config';
 import { createDatabase } from './db';
 import { MockExtractor } from './extraction/mockExtractor';
@@ -27,6 +29,8 @@ export interface AppDeps {
 
 export interface BuildAppOptions extends Partial<AppDeps> {
   logger?: FastifyServerOptions['logger'];
+  /** The built web app (`apps/web/dist`). When set, it is served at `/` next to the API. */
+  webDistDir?: string;
 }
 
 /** Every dependency from config; tests may pass their own instead (`BuildAppOptions`). */
@@ -68,9 +72,33 @@ async function createDeps(config: Config, overrides: Partial<AppDeps>, log: LlmL
 
 const errorBody = (code: string, message: string): ErrorResponse => ({ error: { code, message } });
 
-/** The Fastify app with every route under `/api`. `buildApp()` is the app in full mock mode. */
+const isApiPath = (url: string) =>
+  url === '/api' || url.startsWith('/api/') || url.startsWith('/api?');
+
+/**
+ * Serve the built web app. Vite puts hashed files in `assets/`, so they can be cached for a year;
+ * everything else (`index.html`) is revalidated on every load, so a redeploy shows up right away.
+ */
+async function serveWebApp(app: FastifyInstance, webDistDir: string) {
+  const assetsDir = path.join(webDistDir, 'assets') + path.sep;
+  await app.register(fastifyStatic, {
+    root: webDistDir,
+    cacheControl: false, // set by setHeaders
+    setHeaders: (reply, filePath) => {
+      reply.header(
+        'cache-control',
+        filePath.startsWith(assetsDir) ? 'public, max-age=31536000, immutable' : 'no-cache',
+      );
+    },
+  });
+}
+
+/**
+ * The Fastify app with every route under `/api`, plus the web app when `webDistDir` is set.
+ * `buildApp()` is the API in full mock mode.
+ */
 export async function buildApp(options: BuildAppOptions = {}) {
-  const { config = loadConfig({}), logger = false, ...overrides } = options;
+  const { config = loadConfig({}), logger = false, webDistDir, ...overrides } = options;
   const app = Fastify({ logger });
   const { deps, closeDatabase } = await createDeps(config, overrides, app.log);
   app.addHook('onClose', closeDatabase);
@@ -91,9 +119,15 @@ export async function buildApp(options: BuildAppOptions = {}) {
     return reply.code(500).send(errorBody('INTERNAL_ERROR', 'Internal server error'));
   });
 
-  app.setNotFoundHandler((req, reply) =>
-    reply.code(404).send(errorBody('NOT_FOUND', `Route ${req.method} ${req.url} not found`)),
-  );
+  app.setNotFoundHandler((req, reply) => {
+    // A page of the web app such as /history/123: send index.html and let its router show it.
+    if (webDistDir && req.method === 'GET' && !isApiPath(req.url)) {
+      return reply.sendFile('index.html');
+    }
+    return reply.code(404).send(errorBody('NOT_FOUND', `Route ${req.method} ${req.url} not found`));
+  });
+
+  if (webDistDir) await serveWebApp(app, webDistDir);
 
   await app.register(
     async (api) => {

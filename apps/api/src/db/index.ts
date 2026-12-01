@@ -15,7 +15,7 @@ const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url
 /**
  * Open the database named by `DATABASE_URL` and apply the pending migrations:
  * - `memory://`: PGlite in memory (tests, so they don't need Docker);
- * - anything else: a Postgres connection string (the Docker database locally, Neon in production).
+ * - anything else: a Postgres connection string (the Docker database locally, Render Postgres in production).
  */
 export async function createDatabase(
   databaseUrl: string,

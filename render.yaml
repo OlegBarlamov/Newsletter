@@ -1,0 +1,44 @@
+# Render Blueprint: one free web service (the API, which also serves the built web app) and one
+# free Postgres database. Render → New → Blueprint reads this file; see README.md "Deploy (Render)".
+# Secrets are not here: `sync: false` makes Render ask for them when the Blueprint is created.
+
+databases:
+  - name: news-insight-db
+    plan: free # deleted by Render about 30 days after creation
+    databaseName: news_insight
+    user: news_insight
+
+services:
+  - type: web
+    name: news-insight
+    runtime: node
+    plan: free # sleeps after 15 minutes idle; the next request waits about a minute
+    buildCommand: npm ci && npm run build
+    startCommand: npm start # applies pending database migrations, then listens on $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit # every push to the Blueprint's branch redeploys
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: news-insight-db
+          property: connectionString # the internal URL (private network, no TLS needed)
+      - key: HOST
+        value: 0.0.0.0 # listen on every interface, not only localhost
+      - key: NODE_VERSION
+        value: '24'
+      - key: NEWS_SOURCE
+        value: gnews
+      - key: LLM_PROVIDER
+        value: openai
+      - key: EXTRACTOR
+        value: readability
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
+      - key: OPENAI_TEMPERATURE
+        value: '0.2'
+      - key: HEADLINES_CACHE_TTL_MIN
+        value: '180'
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GNEWS_API_KEY
+        sync: false

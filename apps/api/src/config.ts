@@ -8,7 +8,7 @@ export interface Config {
   HOST: string;
   /**
    * A Postgres URL. Default = the Docker database (`docker-compose.yml`); `memory://` = PGlite in
-   * memory (tests only); production sets the Neon URL.
+   * memory (tests only); production gets the Render Postgres URL.
    */
   DATABASE_URL: string;
 

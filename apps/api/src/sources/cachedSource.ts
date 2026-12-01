@@ -5,8 +5,8 @@ const MAX_ENTRIES = 50;
 
 /**
  * Caches `latest` (Top stories and its "Load more" pages) to save news API requests; `search` is
- * not cached. The cache lives in this process only (on Vercel each function instance has its
- * own), which is fine here.
+ * not cached. The cache lives in this process only, so it is emptied on every restart, which is
+ * fine here.
  */
 export class CachedNewsSource implements NewsSource {
   readonly id: string;

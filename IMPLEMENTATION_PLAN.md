@@ -33,15 +33,15 @@ How the [SPEC](./SPEC.md) gets built: a short sequential plan for one developer.
    - **Does:** safe fetch (http/https only, private IPs blocked after DNS and on redirects, timeout, size cap) plus Readability; only full text is summarized (Partial, Paywalled and Unreadable are stored without a summary), selected with `EXTRACTOR=readability`. Done.
    - **Done when:** real articles show Full, Partial or Paywalled correctly.
 5. **Deploy and README**
-   - **Owns:** `vercel.json`, `api/` (function entry), `README.md`.
-   - **Does:** a function entry that wraps `buildApp`; rewrites `/api/*` → function and SPA fallback → `index.html`; `maxDuration`; build = `db:migrate` + web build. Finalize the README (live URL, decisions, trade-offs, future work).
+   - **Owns:** `render.yaml`, `server.ts` and the static part of `app.ts`, `README.md`.
+   - **Does:** Render Blueprint with one free web service and one free Postgres database; the Fastify server serves the built web app (`apps/web/dist`) with an `index.html` fallback for client-side routes; build = `npm ci && npm run build`, start = `npm start` (migrations on startup). Finalize the README (live URL, decisions, trade-offs, future work, release guide).
    - **Done when:** the public URL works end to end and a fresh clone runs in mock mode in under 2 minutes.
 
 ## Before deploying
 
-**Keys go into env files and the Vercel dashboard, never into chats.**
+**Keys go into `.env` locally and the Render dashboard in production, never into chats.**
 
 1. Get a GNews API key.
 2. Get the OpenAI key.
-3. Create the Vercel project from the GitHub repo and add Neon through the integration (it sets `DATABASE_URL`).
-4. Set `LLM_PROVIDER=openai`, `EXTRACTOR=readability`, `NEWS_SOURCE=gnews`, `OPENAI_MODEL`, `OPENAI_API_KEY` and `GNEWS_API_KEY`.
+3. In Render: New → Blueprint → pick the GitHub repo. `render.yaml` creates the database and the web service and sets `DATABASE_URL` and the other settings.
+4. Enter `OPENAI_API_KEY` and `GNEWS_API_KEY` when Render asks for them.

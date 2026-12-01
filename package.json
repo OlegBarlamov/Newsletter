@@ -7,9 +7,10 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.9"
+    "node": ">=22.9 <25"
   },
   "scripts": {
+    "start": "npm start -w @news-insight/api",
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @news-insight/api\" \"npm run dev -w @news-insight/web\"",
     "build": "npm run typecheck && npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -22,8 +23,7 @@
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v",
-    "db:psql": "docker compose exec db psql -U news news_insight",
-    "vercel-build": "npm run db:migrate && npm run build -w @news-insight/web"
+    "db:psql": "docker compose exec db psql -U news news_insight"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

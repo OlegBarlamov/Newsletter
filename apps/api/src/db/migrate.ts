@@ -1,6 +1,6 @@
 /**
  * `npm run db:migrate`: apply the migrations to `DATABASE_URL` (unset = the Docker database) and
- * exit. `vercel-build` runs it. The API also applies them on startup, so locally this is optional.
+ * exit. The API also applies them on startup, so this is optional.
  */
 import { loadConfig } from '../config';
 import { createDatabase } from './index';

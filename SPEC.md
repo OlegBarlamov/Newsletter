@@ -1,6 +1,6 @@
 # News Insight — Spec
 
-> **Brief:** search recent news through a public API, pick an article, get an **OpenAI** summary and a sentiment label, **store** the results in a database and **show** them all. It must be hostable on **Vercel or another free host**. Expected effort is 1–3 hours. Stack: TypeScript.
+> **Brief:** search recent news through a public API, pick an article, get an **OpenAI** summary and a sentiment label, **store** the results in a database and **show** them all. It must be hostable on a **free host**. Expected effort is 1–3 hours. Stack: TypeScript.
 >
 > Work plan: [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
@@ -21,8 +21,8 @@
 
 | Topic          | Decision                                                                                                                                                                   | Why                                                                     |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Hosting        | **Vercel Hobby**: the web app is static (Vite); the API is one Vercel Function that wraps the Fastify app.                                                                 | Free, and it's the host the brief names.                                |
-| Database       | **Postgres** through Drizzle. **Docker Compose** Postgres locally, **Neon** in production; **PGlite** in memory only for tests.                                            | One engine everywhere; tests need no Docker.                            |
+| Hosting        | **Render**: one free web service runs the Fastify server, which serves the API and the built client (`apps/web/dist`); plus a free Render Postgres database. Described in `render.yaml`. | Free; one long-lived server, one URL, no CORS, no serverless limits.    |
+| Database       | **Postgres** through Drizzle. **Docker Compose** Postgres locally, **Render Postgres** in production; **PGlite** in memory only for tests.                                            | One engine everywhere; tests need no Docker.                            |
 | News source    | Exactly one, chosen by `NEWS_SOURCE=mock\|gnews`, behind a `NewsSource` interface (`latest`, `search`). **GNews** in production. Adding a provider = one adapter + one line. | Simple now, extensible later.                                           |
 | Source errors  | A failing source (including quota) returns **503 `SOURCE_UNAVAILABLE`** with a message that is safe to show.                                                               | One clear error path.                                                   |
 | LLM            | **OpenAI**, one request (Responses API) for the summary and the sentiment, as structured output with a strict JSON schema; the schema puts the rationale before the label. Then a hand-written check (`parseAnalysisOutput`, including label/score consistency) and one retry. Output is always in English. Model from env. A mock for dev and tests. | Required by the brief; no hand-parsing.                                 |
@@ -34,8 +34,8 @@
 ## 3. Architecture
 
 ```
-apps/web         Vite + React + TanStack Query; static on Vercel
-apps/api         Fastify (buildApp) → Vercel Function | local server
+apps/web         Vite + React + TanStack Query; built to static files that the API serves
+apps/api         Fastify (buildApp), a long-lived server: /api routes + the built web app
   sources/         NewsSource types, fixture (mock), gnews
   extraction/      ContentExtractor: mock | safe fetch + Readability → full, partial, paywalled or failed
   llm/             LlmClient: mock | openai; prompt; output check + retry
@@ -75,7 +75,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## 6. Config (`.env`; `.env.example` lists names only)
 
-`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Neon in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `OPENAI_TEMPERATURE` (optional) · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
+`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Render Postgres in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `OPENAI_TEMPERATURE` (optional) · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001` · `HOST=localhost` (`0.0.0.0` in production)
 
 The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `NEWS_SOURCE=gnews`.
 
@@ -83,5 +83,5 @@ The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACT
 
 - **GNews free tier**: 10 articles per request, 100 requests a day, a 12-hour delay and 30 days of history. Every search calls it; Top stories pages (including "Load more") are cached in memory for `HEADLINES_CACHE_TTL_MIN` minutes (default 180, 0 = off), per server instance.
 - **Top stories paging**: GNews ranks top headlines rather than sorting them by time, so "Load more" (articles older than the oldest shown) can skip a few stories. Acceptable for this app.
-- **Vercel Function limits** (duration, bundle size with jsdom). Set `maxDuration`; the fallback is Render with Docker.
-- **The per-IP rate limit counts per instance on serverless.** Acceptable for a demo.
+- **Render free web service** sleeps after about 15 minutes without traffic and takes about a minute to wake, so the first request after a pause is slow. The in-memory Top stories cache and the rate-limit counters start empty after each wake or deploy.
+- **Render free Postgres** is deleted about 30 days after creation (14 more days to upgrade), with no backups; then a new free database is created and the stored analyses are lost. Acceptable for a demo.
