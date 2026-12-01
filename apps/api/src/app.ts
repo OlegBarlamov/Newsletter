@@ -1,10 +1,6 @@
 import type { ErrorResponse } from '@news-insight/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
-import {
-  hasZodFastifySchemaValidationErrors,
-  serializerCompiler,
-  validatorCompiler,
-} from 'fastify-type-provider-zod';
+import { z } from 'zod';
 import { type Config, loadConfig } from './config';
 import { MockExtractor } from './extraction/mockExtractor';
 import type { ContentExtractor } from './extraction/types';
@@ -73,12 +69,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
   const deps = createDeps(config, overrides);
   const app = Fastify({ logger });
 
-  app.setValidatorCompiler(validatorCompiler);
-  app.setSerializerCompiler(serializerCompiler);
-
   app.setErrorHandler((err, req, reply) => {
-    if (hasZodFastifySchemaValidationErrors(err)) {
-      return reply.code(400).send(errorBody('VALIDATION_ERROR', err.message));
+    // A request that fails `Schema.parse(...)` in a route.
+    if (err instanceof z.ZodError) {
+      return reply.code(400).send(errorBody('VALIDATION_ERROR', z.prettifyError(err)));
     }
     if (err instanceof ApiError) {
       return reply.code(err.statusCode).send(errorBody(err.code, err.message));

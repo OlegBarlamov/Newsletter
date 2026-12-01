@@ -1,10 +1,10 @@
-import { SourcesResponseSchema } from '@news-insight/shared';
-import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { SourcesResponse } from '@news-insight/shared';
+import type { FastifyPluginAsync } from 'fastify';
 import type { AppDeps } from '../app';
 
 /** The configured news source (History source filter). */
-export const sourcesRoutes: FastifyPluginAsyncZod<AppDeps> = async (app, deps) => {
-  app.get('/sources', { schema: { response: { 200: SourcesResponseSchema } } }, async () => ({
+export const sourcesRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
+  app.get('/sources', async (): Promise<SourcesResponse> => ({
     sources: [{ id: deps.source.id, name: deps.source.name }],
   }));
 };
