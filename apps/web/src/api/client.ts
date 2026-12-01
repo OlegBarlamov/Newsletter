@@ -4,6 +4,7 @@ import {
   ErrorResponseSchema,
   HealthResponseSchema,
   HistoryResponseSchema,
+  RefreshResponseSchema,
   SearchResponseSchema,
   SourcesResponseSchema,
   type ArticleRef,
@@ -23,10 +24,19 @@ export class ApiRequestError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Seconds from the `Retry-After` header (429/503), when the server sends one. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiRequestError';
   }
+}
+
+/** `Retry-After` in seconds (delta form only; HTTP dates are ignored). */
+function parseRetryAfter(res: Response): number | undefined {
+  const value = res.headers.get('retry-after');
+  if (!value || !/^\d+$/.test(value.trim())) return undefined;
+  return Number(value);
 }
 
 function toQueryString(params: Record<string, string | number | undefined>) {
@@ -56,11 +66,18 @@ async function send(path: string, init?: RequestInit): Promise<{ res: Response; 
 
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    const retryAfter = parseRetryAfter(res);
     const parsed = ErrorResponseSchema.safeParse(body);
     if (parsed.success) {
-      throw new ApiRequestError(res.status, parsed.data.error.code, parsed.data.error.message);
+      const { code, message } = parsed.data.error;
+      throw new ApiRequestError(res.status, code, message, retryAfter);
     }
-    throw new ApiRequestError(res.status, 'HTTP_ERROR', `Request failed (HTTP ${res.status})`);
+    throw new ApiRequestError(
+      res.status,
+      'HTTP_ERROR',
+      `Request failed (HTTP ${res.status})`,
+      retryAfter,
+    );
   }
   return { res, body };
 }
@@ -89,6 +106,8 @@ export const api = {
   sources: () => request(SourcesResponseSchema, '/sources'),
   search: (query: SearchParams, signal?: AbortSignal) =>
     request(SearchResponseSchema, `/search${toQueryString(query)}`, { signal }),
+  /** The Refresh button: no body; the server applies the per-source cooldown. */
+  refreshFeed: () => request(RefreshResponseSchema, '/feed/refresh', { method: 'POST' }),
   analyze: (article: ArticleRef) =>
     request(AnalyzeResponseSchema, '/analyses', jsonBody('POST', article)),
   history: (query: HistoryParams, signal?: AbortSignal) =>

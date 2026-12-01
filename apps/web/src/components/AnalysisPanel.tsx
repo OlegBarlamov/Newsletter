@@ -1,20 +1,29 @@
-import type { Analysis } from '@news-insight/shared';
+import type { Analysis, ContentStatus } from '@news-insight/shared';
 import { formatDateTime } from '../lib/format';
 import { ContentStatusBadge } from './ContentStatusBadge';
 import { ExternalLink } from './ExternalLink';
 import { SentimentBadge, SentimentScoreBar } from './SentimentBadge';
 
+const CONTENT_NOTES: Record<ContentStatus, string | null> = {
+  full: null,
+  partial: 'Only part of the article was available — the summary may be incomplete.',
+  paywalled: 'The article is paywalled — only the snippet was analyzed.',
+  failed: 'The article text could not be extracted — the summary may be incomplete.',
+};
+
 /** Summary + sentiment for one article. All text is rendered as plain text. */
 export function AnalysisPanel({ analysis }: { analysis: Analysis }) {
   const { sentiment } = analysis;
+  const contentNote = CONTENT_NOTES[analysis.contentStatus];
   return (
     <section aria-label="Analysis" className="space-y-4 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-1">
         <ContentStatusBadge status={analysis.contentStatus} truncated={analysis.inputTruncated} />
-        {analysis.contentStatus !== 'full' && (
-          <span className="text-xs text-slate-500">
-            Based on limited content — the summary may be incomplete.
-          </span>
+        {contentNote && <p className="text-xs text-slate-500">{contentNote}</p>}
+        {analysis.inputTruncated && (
+          <p className="text-xs text-slate-500">
+            The article was long, so only its first part was analyzed.
+          </p>
         )}
       </div>
 

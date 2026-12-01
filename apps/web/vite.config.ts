@@ -9,7 +9,8 @@ export default defineConfig({
     port: 5180,
     strictPort: true,
     proxy: {
-      '/api': 'http://localhost:3001',
+      // Override to run a second stack side by side, e.g. API_PROXY_TARGET=http://localhost:3997.
+      '/api': process.env.API_PROXY_TARGET || 'http://localhost:3001',
     },
   },
   test: {

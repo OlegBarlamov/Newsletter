@@ -1,6 +1,7 @@
 import type { ArticleRef } from '@news-insight/shared';
 import { Link } from 'react-router';
 import { useAnalyze } from '../api/hooks';
+import { describeAnalyzeError } from '../lib/apiErrors';
 import { formatDateTime, formatRelativeTime } from '../lib/format';
 import { linkClass } from '../lib/styles';
 import { AnalysisPanel } from './AnalysisPanel';
@@ -14,6 +15,7 @@ export function ArticleCard({ article, analysisId }: { article: ArticleRef; anal
   const analysis = analyze.data?.analysis;
   const existingId = analysis ? undefined : analysisId;
   const runAnalysis = () => analyze.mutate(article);
+  const analyzeError = analyze.isError ? describeAnalyzeError(analyze.error) : null;
 
   return (
     <article className="rounded-card border border-slate-200 bg-white p-4 shadow-card sm:p-5">
@@ -56,9 +58,13 @@ export function ArticleCard({ article, analysisId }: { article: ArticleRef; anal
           <AnalysisPanelSkeleton label="Fetching the article and generating the analysis…" />
         </div>
       )}
-      {analyze.isError && (
+      {analyzeError && (
         <div className="mt-4">
-          <ErrorState title="Analysis failed" error={analyze.error} onRetry={runAnalysis} />
+          <ErrorState
+            title={analyzeError.title}
+            message={analyzeError.message}
+            onRetry={analyzeError.retryable ? runAnalysis : undefined}
+          />
         </div>
       )}
       {analysis && (

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSearchFeed } from '../api/hooks';
 import { ArticleCard } from '../components/ArticleCard';
 import { Button } from '../components/Button';
+import { FeedRefresh } from '../components/FeedRefresh';
 import { SearchIcon } from '../components/Icons';
 import {
   ArticleListSkeleton,
@@ -12,7 +13,12 @@ import {
   Notice,
 } from '../components/StateViews';
 import { inputClass } from '../lib/styles';
+import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
+
+const SEARCH_DEBOUNCE_MS = 400;
+/** Typing searches automatically from this length; Enter / "Search" works for any length. */
+const MIN_AUTO_SEARCH_CHARS = 2;
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -34,7 +40,22 @@ export function SearchPage() {
   useDocumentTitle(q ? `“${q}”` : 'Top stories');
 
   // Only `q` lives in the URL; anything else (e.g. a legacy `days`) is dropped on navigation.
-  const navigate = (nextQ: string) => setParams(nextQ ? { q: nextQ } : {});
+  const navigate = useCallback(
+    (nextQ: string, options?: { replace?: boolean }) =>
+      setParams(nextQ ? { q: nextQ } : {}, options),
+    [setParams],
+  );
+
+  // Search as you type: once the draft has settled, put it in the URL. Refining a query
+  // replaces the history entry so typing doesn't flood the back button.
+  const trimmedDraft = draft.trim();
+  const settledDraft = useDebouncedValue(trimmedDraft, SEARCH_DEBOUNCE_MS);
+  useEffect(() => {
+    // Ignore a stale value (e.g. right after back/forward changed `q` and the draft).
+    if (settledDraft !== trimmedDraft || settledDraft === q) return;
+    if (settledDraft.length < MIN_AUTO_SEARCH_CHARS) return;
+    navigate(settledDraft, { replace: q !== '' });
+  }, [settledDraft, trimmedDraft, q, navigate]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -87,6 +108,8 @@ export function SearchPage() {
           </Button>
         )}
       </div>
+
+      {!q && <FeedRefresh />}
 
       {feed.isPending ? (
         <ArticleListSkeleton label={q ? 'Searching sources…' : 'Loading top stories…'} />

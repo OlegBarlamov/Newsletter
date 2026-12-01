@@ -40,6 +40,22 @@ export function useSearchFeed({ q }: SearchCriteria) {
   });
 }
 
+/**
+ * The Refresh button. On success the source status ("Updated X ago", cooldown) and the
+ * Top stories feed are refetched; the per-source summary stays in `data` for the UI.
+ */
+export function useRefreshFeed() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.refreshFeed(),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.sources }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.search({ q: '' }) }),
+      ]),
+  });
+}
+
 export function useHistory(filter: HistoryFilter) {
   return useInfiniteQuery({
     queryKey: queryKeys.history(filter),

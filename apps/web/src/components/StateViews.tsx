@@ -68,12 +68,15 @@ export function AnalysisPanelSkeleton({ label = 'Loading analysis…' }: { label
   );
 }
 
+/** An error box. Shows `message` when given, otherwise the error's own message. */
 export function ErrorState({
   error,
+  message,
   title = 'Something went wrong',
   onRetry,
 }: {
-  error: unknown;
+  error?: unknown;
+  message?: string;
   title?: string;
   onRetry?: () => void;
 }) {
@@ -83,7 +86,7 @@ export function ErrorState({
       className="rounded-card border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
     >
       <p className="font-medium">{title}</p>
-      <p className="mt-1">{errorMessage(error)}</p>
+      <p className="mt-1">{message ?? errorMessage(error)}</p>
       {onRetry && (
         <Button size="sm" className="mt-3" onClick={onRetry}>
           Try again

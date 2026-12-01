@@ -57,6 +57,29 @@ describe('AnalysisPanel', () => {
   });
 });
 
+describe('AnalysisPanel content notes', () => {
+  it('explains partial content and truncation', () => {
+    render(<AnalysisPanel analysis={analysis} />);
+    expect(screen.getByText(/Only part of the article was available/)).toBeInTheDocument();
+    expect(screen.getByText(/only its first part was analyzed/)).toBeInTheDocument();
+  });
+
+  it('explains a paywalled article', () => {
+    render(<AnalysisPanel analysis={{ ...analysis, contentStatus: 'paywalled' }} />);
+    expect(screen.getByText('Paywalled')).toBeInTheDocument();
+    expect(screen.getByText(/paywalled — only the snippet was analyzed/)).toBeInTheDocument();
+  });
+
+  it('adds no note for full, untruncated text', () => {
+    render(
+      <AnalysisPanel analysis={{ ...analysis, contentStatus: 'full', inputTruncated: false }} />,
+    );
+    expect(screen.getByText('Full text')).toBeInTheDocument();
+    expect(screen.queryByText(/analyzed\.$|incomplete/)).toBeNull();
+    expect(screen.queryByText('truncated')).toBeNull();
+  });
+});
+
 describe('badges', () => {
   it.each([
     ['positive', 'Positive', 'emerald'],

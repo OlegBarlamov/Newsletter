@@ -2,7 +2,7 @@ import { SentimentLabelSchema, type SentimentLabel } from '@news-insight/shared'
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useHistory, useSources, type HistoryFilter } from '../api/hooks';
-import { ButtonLink } from '../components/Button';
+import { Button, ButtonLink } from '../components/Button';
 import { ContentStatusBadge } from '../components/ContentStatusBadge';
 import { SentimentBadge } from '../components/SentimentBadge';
 import { EmptyState, ErrorState, LoadMore, Skeleton } from '../components/StateViews';
@@ -51,11 +51,21 @@ export function HistoryPage() {
     sourceId: params.get('sourceId') || undefined,
   };
 
-  const [text, setText] = useState(filter.q ?? '');
-  const debouncedText = useDebouncedValue(text.trim(), 300);
+  // The text box follows the URL when it changes from outside (back/forward, "Clear filters").
+  const urlQ = filter.q ?? '';
+  const [text, setText] = useState(urlQ);
+  const [syncedQ, setSyncedQ] = useState(urlQ);
+  if (urlQ !== syncedQ) {
+    setSyncedQ(urlQ);
+    if (urlQ !== text.trim()) setText(urlQ);
+  }
+  const trimmedText = text.trim();
+  const debouncedText = useDebouncedValue(trimmedText, 300);
 
-  // Push the debounced text into the URL (replace, so typing doesn't flood the history stack).
+  // Push the settled text into the URL (replace, so typing doesn't flood the history stack).
+  // A stale debounced value (the URL just changed) is ignored.
   useEffect(() => {
+    if (debouncedText !== trimmedText) return;
     setParams(
       (prev) => {
         if ((prev.get('q') ?? '') === debouncedText) return prev;
@@ -66,13 +76,18 @@ export function HistoryPage() {
       },
       { replace: true },
     );
-  }, [debouncedText, setParams]);
+  }, [debouncedText, trimmedText, setParams]);
 
   const setFilter = (key: 'sentiment' | 'sourceId', value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next);
+  };
+
+  const clearFilters = () => {
+    setText('');
+    setParams({});
   };
 
   const sources = useSources();
@@ -150,14 +165,18 @@ export function HistoryPage() {
         <EmptyState
           title={hasFilters ? 'No analyses match these filters' : 'No analyses yet'}
           action={
-            !hasFilters && (
+            hasFilters ? (
+              <Button size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : (
               <ButtonLink to="/" variant="primary" size="sm">
                 Find an article
               </ButtonLink>
             )
           }
         >
-          {hasFilters ? 'Try clearing a filter.' : 'Analyze an article to see it here.'}
+          {hasFilters ? 'Try a different filter.' : 'Analyze an article to see it here.'}
         </EmptyState>
       ) : (
         <div className={`space-y-4 ${history.isPlaceholderData ? 'opacity-60' : ''}`}>
