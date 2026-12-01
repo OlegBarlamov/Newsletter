@@ -15,6 +15,7 @@ export const article = (n: number, overrides: Partial<SearchResult> = {}): Searc
   outlet: 'Northwind Herald',
   publishedAt: new Date(Date.now() - (n + 1) * 3_600_000).toISOString(),
   snippet: `Snippet ${n}.`,
+  signature: `signature-${n}`,
   ...overrides,
 });
 

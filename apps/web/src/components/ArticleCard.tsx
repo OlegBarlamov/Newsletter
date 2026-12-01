@@ -1,4 +1,4 @@
-import type { ArticleRef } from '@news-insight/shared';
+import type { SearchResult } from '@news-insight/shared';
 import { Link } from 'react-router';
 import { useAnalyze } from '../api/hooks';
 import { describeAnalyzeError } from '../lib/apiErrors';
@@ -10,7 +10,13 @@ import { ExternalLink } from './ExternalLink';
 import { AnalysisPanelSkeleton, ErrorState } from './StateViews';
 
 /** One article in the search results. Analyzing expands the card inline. */
-export function ArticleCard({ article, analysisId }: { article: ArticleRef; analysisId?: string }) {
+export function ArticleCard({
+  article,
+  analysisId,
+}: {
+  article: SearchResult;
+  analysisId?: string;
+}) {
   const analyze = useAnalyze();
   const analysis = analyze.data?.analysis;
   const existingId = analysis ? undefined : analysisId;

@@ -1,4 +1,4 @@
-import type { ArticleRef, HistoryQuery, SearchResponse } from '@news-insight/shared';
+import type { HistoryQuery, SearchResponse, SearchResult } from '@news-insight/shared';
 import type { InfiniteData } from '@tanstack/react-query';
 import {
   keepPreviousData,
@@ -42,7 +42,7 @@ export function useAnalysis(id: string) {
 export function useAnalyze() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (article: ArticleRef) => api.analyze(article),
+    mutationFn: (article: SearchResult) => api.analyze(article),
     onSuccess: ({ analysis }, article) => {
       queryClient.setQueryData(['analyses', 'detail', analysis.id], analysis);
       void queryClient.invalidateQueries({ queryKey: ['analyses', 'list'] });

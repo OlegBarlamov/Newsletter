@@ -1,6 +1,5 @@
 import type {
   AnalyzeResponse,
-  ArticleRef,
   ErrorResponse,
   HistoryResponse,
   SearchResponse,
@@ -19,13 +18,14 @@ beforeEach(async () => {
 afterEach(() => app.close());
 
 const get = (url: string) => app.inject({ method: 'GET', url });
-const analyze = (article: ArticleRef) =>
-  app.inject({ method: 'POST', url: '/api/analyses', payload: article });
+/** `POST /api/analyses` with a search result as the client sends it (no `analysisId`). */
+const analyze = ({ analysisId: _analysisId, ...request }: SearchResult) =>
+  app.inject({ method: 'POST', url: '/api/analyses', payload: request });
 
 async function topHeadlines(): Promise<SearchResult[]> {
   return (await get('/api/search')).json<SearchResponse>().results;
 }
-async function headline(pathPart: string): Promise<ArticleRef> {
+async function headline(pathPart: string): Promise<SearchResult> {
   const found = (await topHeadlines()).find((a) => a.url.includes(pathPart));
   if (!found) throw new Error(`No top headline with ${pathPart}`);
   return found;
@@ -112,6 +112,28 @@ describe('API smoke tests (mock mode)', () => {
     expect(again.cached).toBe(false);
     expect(again.analysis.id).toBe(first.analysis.id);
     expect((await get('/api/analyses')).json<HistoryResponse>().items).toHaveLength(1);
+  });
+
+  it('signs search results and rejects an analyze request that was changed or is unsigned', async () => {
+    const article = await normalArticle();
+    expect(article.signature).toMatch(/^[\w-]{43}$/);
+
+    const changed = await analyze({ ...article, title: 'Something else' });
+    expect(changed.statusCode).toBe(400);
+    expect(changed.json<ErrorResponse>().error.code).toBe('INVALID_SIGNATURE');
+
+    const { signature: _signature, ...unsigned } = article;
+    const res = await app.inject({ method: 'POST', url: '/api/analyses', payload: unsigned });
+    expect(res.statusCode).toBe(400);
+    expect(res.json<ErrorResponse>().error.code).toBe('VALIDATION_ERROR');
+    expect((await get('/api/analyses')).json<HistoryResponse>().items).toEqual([]);
+  });
+
+  it('requires ARTICLE_SIGNING_SECRET in production', () => {
+    expect(() => loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'memory://' })).toThrow(
+      /ARTICLE_SIGNING_SECRET is required/,
+    );
+    expect(() => loadConfig({ ARTICLE_SIGNING_SECRET: 'too-short' })).toThrow(/at least 32/);
   });
 
   it('fails with 503 LLM_UNAVAILABLE for an /llm-error/ article and stores nothing', async () => {

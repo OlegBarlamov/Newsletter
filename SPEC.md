@@ -67,7 +67,7 @@ Ids are uuids and timestamps are `timestamptz`; the API returns them as ISO 8601
 | ------ | ------------------------------------------------------ | ----------------------------------------------------------- |
 | GET    | `/api/health`                                          | LLM provider and model, source id                           |
 | GET    | `/api/search?q=&before=` | `{ results, nextBefore }`, up to 10; empty `q` = Top stories; `before` = previous `nextBefore` (older articles) |
-| POST   | `/api/analyses`                                        | analyze, or return the stored result; rate-limited          |
+| POST   | `/api/analyses`                                        | analyze, or return the stored result; the body is a search result with its server `signature` (400 `INVALID_SIGNATURE` otherwise) |
 | GET    | `/api/analyses?q=&sentiment=&offset=&limit=` | history: `{ items, nextOffset }` (`null` when no more)      |
 | GET    | `/api/analyses/:id`                                    | detail                                                      |
 
@@ -75,7 +75,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## 6. Config (`.env`; `.env.example` lists names only)
 
-`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Render Postgres in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `OPENAI_TEMPERATURE` (optional) · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001` · `HOST=localhost` (`0.0.0.0` in production)
+`DATABASE_URL` (unset = the Docker Postgres at `localhost:5433`; `memory://` = PGlite in memory, for tests; else a Postgres URL, Render Postgres in production) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `OPENAI_TEMPERATURE` (optional) · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `ARTICLE_SIGNING_SECRET` (required in production) · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001` · `HOST=localhost` (`0.0.0.0` in production)
 
 The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `NEWS_SOURCE=gnews`.
 

@@ -2,6 +2,7 @@ import { type ArticleRef, SEARCH_LIMIT, type SearchResponse } from '@news-insigh
 import type { FastifyPluginAsync } from 'fastify';
 import type { AppDeps } from '../app';
 import { apiError } from '../lib/errors';
+import { signArticle } from '../lib/signature';
 import { normalizeUrl } from '../lib/url';
 import { parseSearchQuery } from '../lib/validate';
 import { SourceError } from '../sources/types';
@@ -26,9 +27,11 @@ export const searchRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
     // Flag the articles that have been analyzed already.
     const urls = articles.map((a) => normalizeUrl(a.url));
     const analysisIds = await deps.repositories.analyses.findIdsByNormalizedUrls(urls);
+    const secret = deps.config.ARTICLE_SIGNING_SECRET;
     const results = articles.map((article, i) => {
+      const signed = { ...article, signature: signArticle(secret, article) };
       const analysisId = analysisIds.get(urls[i]!);
-      return analysisId ? { ...article, analysisId } : article;
+      return analysisId ? { ...signed, analysisId } : signed;
     });
     return { results, nextBefore: nextBefore(articles) };
   });

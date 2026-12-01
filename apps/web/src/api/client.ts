@@ -1,11 +1,12 @@
 import type {
   Analysis,
+  AnalyzeRequest,
   AnalyzeResponse,
-  ArticleRef,
   ErrorResponse,
   HistoryQuery,
   HistoryResponse,
   SearchResponse,
+  SearchResult,
 } from '@news-insight/shared';
 
 /** History query params as the client sends them: all optional, the server applies defaults. */
@@ -69,12 +70,15 @@ export const api = {
   /** An empty `q` returns the latest headlines; `before` is the previous page's `nextBefore`. */
   search: (q: string, before: string | undefined, signal?: AbortSignal) =>
     request<SearchResponse>(`/search${toQueryString({ q, before })}`, { signal }),
-  analyze: (article: ArticleRef) =>
-    request<AnalyzeResponse>('/analyses', {
+  /** Analyze a search result: its article fields and the signature the server gave it. */
+  analyze: ({ url, title, sourceId, outlet, publishedAt, snippet, signature }: SearchResult) => {
+    const body: AnalyzeRequest = { url, title, sourceId, outlet, publishedAt, snippet, signature };
+    return request<AnalyzeResponse>('/analyses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(article),
-    }),
+      body: JSON.stringify(body),
+    });
+  },
   history: (query: HistoryParams, signal?: AbortSignal) =>
     request<HistoryResponse>(`/analyses${toQueryString(query)}`, { signal }),
   analysis: (id: string, signal?: AbortSignal) =>

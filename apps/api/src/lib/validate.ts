@@ -1,5 +1,6 @@
 import {
   type AnalysisOutput,
+  type AnalyzeRequest,
   type ArticleRef,
   HISTORY_MAX_LIMIT,
   HISTORY_PAGE_SIZE,
@@ -63,7 +64,7 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** The body of `POST /api/analyses`, and each article a news source returns. */
+/** Each article a news source returns, and the article fields of `POST /api/analyses`. */
 export function parseArticleRef(value: unknown): ArticleRef {
   if (!isObject(value)) return fail('article must be an object');
   const url = text(value.url, 'url', 1, 2000);
@@ -83,6 +84,13 @@ export function parseArticleRef(value: unknown): ArticleRef {
     publishedAt: publishedAt as string | null,
     snippet: snippet === null ? null : (snippet as string).slice(0, 10_000),
   };
+}
+
+/** `POST /api/analyses`: the article fields as search returned them, plus the signature. */
+export function parseAnalyzeRequest(value: unknown): AnalyzeRequest {
+  const article = parseArticleRef(value);
+  const signature = text((value as Record<string, unknown>).signature, 'signature', 1, 200);
+  return { ...article, signature };
 }
 
 /** `GET /api/search?q=&before=` */

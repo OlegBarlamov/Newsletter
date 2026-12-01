@@ -71,8 +71,24 @@ export interface Analysis {
 }
 
 /**
- * `POST /api/analyses` body is an `ArticleRef`. A stored analysis with a result is returned as is
- * (`cached: true`); one without a result is tried again, in case the page is readable now.
+/**
+ * `POST /api/analyses` body: an article from `GET /api/search`, with the signature it came with.
+ * The server rejects it (`INVALID_SIGNATURE`) unless the fields are exactly the ones it returned.
+ */
+export interface AnalyzeRequest {
+  url: string;
+  title: string;
+  sourceId: string;
+  outlet: string;
+  publishedAt: string | null;
+  snippet: string | null;
+  /** `SearchResult.signature`. */
+  signature: string;
+}
+
+/**
+ * A stored analysis with a result is returned as is (`cached: true`); one without a result is
+ * tried again, in case the page is readable now.
  */
 export interface AnalyzeResponse {
   analysis: Analysis;
@@ -95,6 +111,8 @@ export interface SearchQuery {
 export interface SearchResult extends ArticleRef {
   /** Present when this article has already been analyzed. */
   analysisId?: string;
+  /** Server signature of the article fields; send it back in `AnalyzeRequest`. */
+  signature: string;
 }
 
 /** A source failure is an error response (`SOURCE_UNAVAILABLE`), not part of this body. */
@@ -152,6 +170,8 @@ export interface HealthResponse {
  */
 export const ERROR_STATUS = {
   VALIDATION_ERROR: 400,
+  /** An `AnalyzeRequest` whose signature does not match its fields (changed or not from search). */
+  INVALID_SIGNATURE: 400,
   NOT_FOUND: 404,
   /** Per-IP rate limit on `POST /api/analyses`. */
   RATE_LIMITED: 429,

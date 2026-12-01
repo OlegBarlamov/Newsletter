@@ -29,6 +29,10 @@ const KNOWN_ERRORS: Partial<Record<ErrorCode, { title: string; message: string |
     message: 'The AI took too long to respond. Please try again.',
   },
   SOURCE_UNAVAILABLE: { title: 'The news source is unavailable', message: null },
+  INVALID_SIGNATURE: {
+    title: 'This article could not be verified',
+    message: 'Reload the page or search again, then analyze it.',
+  },
 };
 
 /** A clear, user-facing description of a failed `POST /api/analyses`. */

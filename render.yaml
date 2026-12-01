@@ -42,3 +42,5 @@ services:
         sync: false
       - key: GNEWS_API_KEY
         sync: false
+      - key: ARTICLE_SIGNING_SECRET # signs search results; generate with `openssl rand -hex 32`
+        sync: false

@@ -1,15 +1,20 @@
 import type { Analysis, AnalyzeResponse, HistoryResponse } from '@news-insight/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import type { AppDeps } from '../app';
-import { notFound } from '../lib/errors';
-import { parseArticleRef, parseHistoryQuery } from '../lib/validate';
+import { apiError, notFound } from '../lib/errors';
+import { isValidSignature } from '../lib/signature';
+import { parseAnalyzeRequest, parseHistoryQuery } from '../lib/validate';
 import { analyzeArticle } from '../services/analysisService';
 
 export const analysesRoutes: FastifyPluginAsync<AppDeps> = async (app, deps) => {
   const { analyses } = deps.repositories;
 
   app.post('/analyses', async (req): Promise<AnalyzeResponse> => {
-    const article = parseArticleRef(req.body);
+    const { signature, ...article } = parseAnalyzeRequest(req.body);
+    // Only articles that search returned, unchanged, can be analyzed.
+    if (!isValidSignature(deps.config.ARTICLE_SIGNING_SECRET, article, signature)) {
+      throw apiError('INVALID_SIGNATURE', 'This article could not be verified. Search again.');
+    }
     return analyzeArticle(deps, article);
   });
 

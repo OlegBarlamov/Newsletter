@@ -54,7 +54,7 @@ Analyzing the same URL again returns the stored result (`cached: true`); failed 
 | ------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/health`                                | LLM provider and source                                                                                   |
 | GET    | `/api/search?q=&before=`                     | `{ results, nextBefore }`; empty `q` = Top stories; pass `nextBefore` back as `before` for older articles |
-| POST   | `/api/analyses`                              | body `ArticleRef` → `{ analysis, cached }`                                                                |
+| POST   | `/api/analyses`                              | body `AnalyzeRequest` (a search result + its `signature`) → `{ analysis, cached }`                        |
 | GET    | `/api/analyses?q=&sentiment=&offset=&limit=` | `{ items, nextOffset }`                                                                                   |
 | GET    | `/api/analyses/:id`                          | detail                                                                                                    |
 
@@ -75,6 +75,7 @@ Errors share one shape: `{ error: { code, message } }`.
 | `NEWS_SOURCE`             | `mock`      | `mock` or `gnews`                                               |
 | `GNEWS_API_KEY`           |             | required when `NEWS_SOURCE=gnews`                               |
 | `HEADLINES_CACHE_TTL_MIN` | `180`       | minutes Top stories pages are cached; 0 = off                   |
+| `ARTICLE_SIGNING_SECRET`  | dev value   | signs search results; 32+ chars; required in production         |
 | `LLM_MAX_INPUT_CHARS`     | `24000`     | article text sent to the LLM is capped here                     |
 | `MIN_FULLTEXT_CHARS`      | `1200`      | shorter extracted text counts as partial (not summarized)       |
 | `MOCK_LATENCY_MS`         | `500`       | simulated delay in mock mode                                    |
@@ -89,7 +90,7 @@ Production is one free Render web service plus a free Render Postgres database, 
 
 1. Push the repo to GitHub.
 2. In Render: **New → Blueprint**, pick the repo and the branch (normally `main`). Render reads `render.yaml` and shows the database and the web service.
-3. Enter `OPENAI_API_KEY` and `GNEWS_API_KEY` when asked. They are stored in Render only, never in the repo.
+3. Enter `OPENAI_API_KEY`, `GNEWS_API_KEY` and `ARTICLE_SIGNING_SECRET` (generate it with `openssl rand -hex 32`) when asked. They are stored in Render only, never in the repo. A Blueprint created before `ARTICLE_SIGNING_SECRET` existed needs it added on the service's **Environment** page.
 4. Wait for the first deploy to go live, open the service URL and check `<url>/api/health`.
 
 Free tier limits:
