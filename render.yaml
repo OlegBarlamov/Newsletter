@@ -33,9 +33,9 @@ services:
       - key: EXTRACTOR
         value: readability
       - key: OPENAI_MODEL
-        value: gpt-4.1-mini
-      - key: OPENAI_TEMPERATURE
-        value: '0.2'
+        value: gpt-6-luna
+      # No OPENAI_TEMPERATURE: gpt-6-luna rejects a custom temperature. Add it back only for a model
+      # that accepts one (e.g. the GPT-4.1 family).
       - key: HEADLINES_CACHE_TTL_MIN
         value: '180'
       - key: OPENAI_API_KEY
