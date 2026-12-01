@@ -1,13 +1,15 @@
-import { type AnalysisRepository, InMemoryAnalysisRepository } from './analysisRepository';
-import { type ArticleRepository, InMemoryArticleRepository } from './articleRepository';
+import type { Database } from '../db';
+import { type AnalysisRepository, DrizzleAnalysisRepository } from './analysisRepository';
+import { type ArticleRepository, DrizzleArticleRepository } from './articleRepository';
 
 export interface Repositories {
   articles: ArticleRepository;
   analyses: AnalysisRepository;
 }
 
-/** Data lives only as long as the process (until the Drizzle repositories land). */
-export function createInMemoryRepositories(): Repositories {
-  const articles = new InMemoryArticleRepository();
-  return { articles, analyses: new InMemoryAnalysisRepository(articles) };
+export function createRepositories(db: Database): Repositories {
+  return {
+    articles: new DrizzleArticleRepository(db),
+    analyses: new DrizzleAnalysisRepository(db),
+  };
 }

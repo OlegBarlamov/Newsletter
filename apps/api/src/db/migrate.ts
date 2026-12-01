@@ -1,5 +1,9 @@
 /**
- * `npm run db:migrate`: apply the Drizzle migrations to `DATABASE_URL` (or PGlite). Placeholder
- * until track A; it exits successfully so `vercel-build` already works.
+ * `npm run db:migrate`: apply the migrations to `DATABASE_URL` (unset = local PGlite) and exit.
+ * `vercel-build` runs it. The API also applies them on startup, so locally this is optional.
  */
-console.log('db:migrate: no migrations yet (the API still uses in-memory repositories).');
+import { createDatabase } from './index';
+
+const database = await createDatabase(process.env.DATABASE_URL?.trim() || undefined);
+await database.close();
+console.log('db:migrate: migrations applied.');

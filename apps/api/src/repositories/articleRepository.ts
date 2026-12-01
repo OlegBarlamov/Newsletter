@@ -1,4 +1,7 @@
 import type { ArticleRef, ContentStatus } from '@news-insight/shared';
+import { eq } from 'drizzle-orm';
+import type { Database } from '../db';
+import { articles } from '../db/schema';
 
 /** `articles` row: one per normalized URL. Only analyzed articles are stored. */
 export interface ArticleRecord extends ArticleRef {
@@ -19,18 +22,37 @@ export interface ArticleRepository {
   findByNormalizedUrl(urlNormalized: string): Promise<ArticleRecord | null>;
 }
 
-export class InMemoryArticleRepository implements ArticleRepository {
-  readonly byId = new Map<string, ArticleRecord>();
-  private nextId = 1;
+/** Database row -> record (timestamps as ISO 8601 strings). */
+export function toArticleRecord(row: typeof articles.$inferSelect): ArticleRecord {
+  return {
+    ...row,
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    fetchedAt: row.fetchedAt.toISOString(),
+  };
+}
+
+export class DrizzleArticleRepository implements ArticleRepository {
+  constructor(private readonly db: Database) {}
 
   async upsertByNormalizedUrl(article: NewArticle) {
-    const id = (await this.findByNormalizedUrl(article.urlNormalized))?.id ?? String(this.nextId++);
-    const record = { ...article, id };
-    this.byId.set(id, record);
-    return record;
+    const values = {
+      ...article,
+      publishedAt: article.publishedAt ? new Date(article.publishedAt) : null,
+      fetchedAt: new Date(article.fetchedAt),
+    };
+    const [row] = await this.db
+      .insert(articles)
+      .values(values)
+      .onConflictDoUpdate({ target: articles.urlNormalized, set: values })
+      .returning();
+    return toArticleRecord(row!);
   }
 
   async findByNormalizedUrl(urlNormalized: string) {
-    return [...this.byId.values()].find((a) => a.urlNormalized === urlNormalized) ?? null;
+    const [row] = await this.db
+      .select()
+      .from(articles)
+      .where(eq(articles.urlNormalized, urlNormalized));
+    return row ? toArticleRecord(row) : null;
   }
 }

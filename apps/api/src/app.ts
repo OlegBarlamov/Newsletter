@@ -1,6 +1,7 @@
 import type { ErrorResponse } from '@news-insight/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { type Config, loadConfig } from './config';
+import { createDatabase } from './db';
 import { MockExtractor } from './extraction/mockExtractor';
 import { ReadabilityExtractor } from './extraction/readabilityExtractor';
 import type { ContentExtractor } from './extraction/types';
@@ -8,7 +9,7 @@ import { ApiError } from './lib/errors';
 import { MockLlmClient } from './llm/mockLlmClient';
 import { OpenAiLlmClient } from './llm/openaiClient';
 import type { LlmClient } from './llm/types';
-import { createInMemoryRepositories, type Repositories } from './repositories';
+import { createRepositories, type Repositories } from './repositories';
 import { analysesRoutes } from './routes/analyses';
 import { healthRoutes } from './routes/health';
 import { searchRoutes } from './routes/search';
@@ -29,7 +30,7 @@ export interface BuildAppOptions extends Partial<AppDeps> {
 }
 
 /** Every dependency from config; tests may pass their own instead (`BuildAppOptions`). */
-function createDeps(config: Config, overrides: Partial<AppDeps>): AppDeps {
+async function createDeps(config: Config, overrides: Partial<AppDeps>) {
   const llm: LlmClient =
     config.LLM_PROVIDER === 'openai'
       ? // loadConfig requires both values for `openai`.
@@ -41,13 +42,23 @@ function createDeps(config: Config, overrides: Partial<AppDeps>): AppDeps {
       ? new ReadabilityExtractor({ minFullTextChars: config.MIN_FULLTEXT_CHARS })
       : new MockExtractor(config.MIN_FULLTEXT_CHARS);
 
-  return {
+  // Open the database unless the repositories are passed in; it is closed with the app.
+  let repositories = overrides.repositories;
+  let closeDatabase = async () => {};
+  if (!repositories) {
+    const database = await createDatabase(config.DATABASE_URL);
+    repositories = createRepositories(database.db);
+    closeDatabase = database.close;
+  }
+
+  const deps: AppDeps = {
     config,
-    repositories: overrides.repositories ?? createInMemoryRepositories(),
+    repositories,
     source: overrides.source ?? createNewsSource(config),
     llm: overrides.llm ?? llm,
     extractor: overrides.extractor ?? extractor,
   };
+  return { deps, closeDatabase };
 }
 
 const errorBody = (code: string, message: string): ErrorResponse => ({ error: { code, message } });
@@ -55,8 +66,9 @@ const errorBody = (code: string, message: string): ErrorResponse => ({ error: { 
 /** The Fastify app with every route under `/api`. `buildApp()` is the app in full mock mode. */
 export async function buildApp(options: BuildAppOptions = {}) {
   const { config = loadConfig({}), logger = false, ...overrides } = options;
-  const deps = createDeps(config, overrides);
+  const { deps, closeDatabase } = await createDeps(config, overrides);
   const app = Fastify({ logger });
+  app.addHook('onClose', closeDatabase);
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) {

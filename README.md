@@ -57,7 +57,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 | Variable                  | Default        | Meaning                                                   |
 | ------------------------- | -------------- | --------------------------------------------------------- |
-| `DATABASE_URL`            | unset (PGlite) | Postgres connection string (Neon in production)           |
+| `DATABASE_URL`            | unset (PGlite) | Postgres URL (Neon); `memory://` = in-memory PGlite       |
 | `LLM_PROVIDER`            | `mock`         | `mock` or `openai`                                        |
 | `OPENAI_API_KEY`          |                | required when `LLM_PROVIDER=openai`                       |
 | `OPENAI_MODEL`            |                | required when `LLM_PROVIDER=openai`                       |

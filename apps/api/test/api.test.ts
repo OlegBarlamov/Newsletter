@@ -14,7 +14,7 @@ type App = Awaited<ReturnType<typeof buildApp>>;
 let app: App;
 
 beforeEach(async () => {
-  app = await buildApp({ config: loadConfig({ MOCK_LATENCY_MS: '0' }) });
+  app = await buildApp({ config: loadConfig({ MOCK_LATENCY_MS: '0', DATABASE_URL: 'memory://' }) });
 });
 afterEach(() => app.close());
 

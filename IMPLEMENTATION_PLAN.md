@@ -18,7 +18,7 @@ How the [SPEC](./SPEC.md) gets built: a short sequential plan for one developer.
 
 1. **Database**
    - **Owns:** `db/`, `repositories/*.ts`, `drizzle.config.ts`.
-   - **Does:** Drizzle schema for `articles` and `analyses` plus migrations; Drizzle implementations next to the in-memory ones in each `repositories/*.ts`; the client picks PGlite or postgres.js from `DATABASE_URL`.
+   - **Does:** Drizzle schema for `articles` and `analyses` plus migrations (applied on startup and by `db:migrate`); the Drizzle implementations replace the in-memory ones in each `repositories/*.ts`; `createDatabase` picks PGlite (on disk, or in memory for tests) or postgres.js from `DATABASE_URL`. Done.
    - **Done when:** analyses survive an API restart with no setup.
 2. **GNews**
    - **Owns:** `sources/gnews`.

@@ -40,8 +40,8 @@ apps/api         Fastify (buildApp) → Vercel Function | local server
   extraction/      ContentExtractor: mock | safe fetch + Readability → full, partial, paywalled or failed
   llm/             LlmClient: mock | openai; prompt; output check + retry
   services/        analysisService.ts: stored result → extract → LLM → save
-  repositories/    one file per repository: interface + in-memory implementation
-                   (the Drizzle implementation goes next to it)
+  db/              Drizzle schema, createDatabase (PGlite or postgres.js), migrate script
+  repositories/    one file per repository: interface + Drizzle implementation
   routes/          health, search, analyses
   app.ts           builds every dependency in one place
 packages/shared  TypeScript types (the API contract); input checks live in apps/api/src/lib/validate.ts
@@ -57,7 +57,9 @@ packages/shared  TypeScript types (the API contract); input checks live in apps/
 Only analyzed articles are stored.
 
 - `articles`: `id`, `url`, `url_normalized` (unique), `title`, `source_id`, `outlet`, `published_at`, `snippet`, `content_text`, `content_status`, `fetched_at`.
-- `analyses`: `id`, `article_id` (unique, foreign key), `created_at`, and the result columns `tldr`, `key_points` (jsonb), `sentiment_label`, `sentiment_score`, `sentiment_rationale`, `input_truncated`, `llm_provider`, `llm_model`, which are all null when the article was not summarized.
+- `analyses`: `id`, `article_id` (unique, foreign key, on delete cascade), `result` (jsonb `AnalysisResult`: TL;DR, key points, sentiment, `inputTruncated`, LLM provider and model; null when the article was not summarized), `created_at` (indexed for the history list).
+
+Ids are uuids and timestamps are `timestamptz`; the API returns them as ISO 8601 strings. Migrations live in `apps/api/drizzle/` (`npm run db:generate` after a schema change) and are applied on startup and by `npm run db:migrate`.
 
 ## 5. API
 
@@ -73,7 +75,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## 6. Config (`.env`; `.env.example` lists names only)
 
-`DATABASE_URL` (unset = PGlite at `./data/pglite`) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
+`DATABASE_URL` (unset = PGlite at `./data/pglite`; `memory://` = PGlite in memory, for tests; else a Postgres URL) · `LLM_PROVIDER=mock|openai` · `OPENAI_API_KEY` · `OPENAI_MODEL` · `EXTRACTOR=mock|readability` · `NEWS_SOURCE=mock|gnews` · `GNEWS_API_KEY` · `HEADLINES_CACHE_TTL_MIN=180` · `LLM_MAX_INPUT_CHARS=24000` · `MIN_FULLTEXT_CHARS=1200` · `MOCK_LATENCY_MS` · `PORT=3001`
 
 The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACTOR=readability` and `NEWS_SOURCE=gnews`.
 
