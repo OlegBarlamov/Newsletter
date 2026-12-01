@@ -7,7 +7,7 @@ import { ReadabilityExtractor } from './extraction/readabilityExtractor';
 import type { ContentExtractor } from './extraction/types';
 import { ApiError } from './lib/errors';
 import { MockLlmClient } from './llm/mockLlmClient';
-import { OpenAiLlmClient } from './llm/openaiClient';
+import { type LlmLog, OpenAiLlmClient } from './llm/openaiClient';
 import type { LlmClient } from './llm/types';
 import { createRepositories, type Repositories } from './repositories';
 import { analysesRoutes } from './routes/analyses';
@@ -30,11 +30,15 @@ export interface BuildAppOptions extends Partial<AppDeps> {
 }
 
 /** Every dependency from config; tests may pass their own instead (`BuildAppOptions`). */
-async function createDeps(config: Config, overrides: Partial<AppDeps>) {
+async function createDeps(config: Config, overrides: Partial<AppDeps>, log: LlmLog) {
   const llm: LlmClient =
     config.LLM_PROVIDER === 'openai'
       ? // loadConfig requires both values for `openai`.
-        new OpenAiLlmClient({ apiKey: config.OPENAI_API_KEY!, model: config.OPENAI_MODEL! })
+        new OpenAiLlmClient({
+          apiKey: config.OPENAI_API_KEY!,
+          model: config.OPENAI_MODEL!,
+          log,
+        })
       : new MockLlmClient(config.MOCK_LATENCY_MS);
 
   const extractor: ContentExtractor =
@@ -66,12 +70,14 @@ const errorBody = (code: string, message: string): ErrorResponse => ({ error: { 
 /** The Fastify app with every route under `/api`. `buildApp()` is the app in full mock mode. */
 export async function buildApp(options: BuildAppOptions = {}) {
   const { config = loadConfig({}), logger = false, ...overrides } = options;
-  const { deps, closeDatabase } = await createDeps(config, overrides);
   const app = Fastify({ logger });
+  const { deps, closeDatabase } = await createDeps(config, overrides, app.log);
   app.addHook('onClose', closeDatabase);
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ApiError) {
+      // Server-side failures (LLM, news source) are worth a trace; their messages are user-safe.
+      if (err.statusCode >= 500) req.log.warn({ code: err.code }, err.message);
       return reply.code(err.statusCode).send(errorBody(err.code, err.message));
     }
     // Fastify's own client errors (bad JSON, body too large, ...).

@@ -37,12 +37,14 @@ function clientWith(...replies: Array<Reply | Error>) {
     if (reply instanceof Error) throw reply;
     return reply;
   });
+  const warn = vi.fn();
   const llm = new OpenAiLlmClient({
     apiKey: 'test',
     model: 'test-model',
     client: { responses: { create } },
+    log: { warn },
   });
-  return { llm, create };
+  return { llm, create, warn };
 }
 
 /** The user message the fake SDK received in call `n`. */
@@ -87,6 +89,45 @@ describe('OpenAiLlmClient', () => {
     const { llm, create } = clientWith(json('{ not json'), json(VALID));
     await expect(llm.analyze(INPUT)).resolves.toEqual(VALID);
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs each invalid output with the reason and an excerpt', async () => {
+    const wrong = { ...VALID, keyPoints: ['Only one.'] };
+    const { llm, warn } = clientWith(json('{ not json'), json(wrong));
+    await expect(llm.analyze(INPUT)).rejects.toMatchObject({ code: 'LLM_INVALID_OUTPUT' });
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenNthCalledWith(
+      1,
+      { model: 'test-model', attempt: 1, reason: 'output is not valid JSON', output: '{ not json' },
+      'LLM returned an invalid analysis',
+    );
+    expect(warn.mock.calls[1]![0]).toMatchObject({
+      attempt: 2,
+      reason: 'keyPoints must be a list of 3–5 items',
+      output: JSON.stringify(wrong),
+    });
+  });
+
+  it('logs an API error with its status and code but not its message', async () => {
+    const err = new OpenAI.AuthenticationError(
+      401,
+      { code: 'invalid_api_key', type: 'invalid_request_error' },
+      'Incorrect API key provided: sk-abc***',
+      new Headers(),
+    );
+    const { llm, warn } = clientWith(err);
+    await expect(llm.analyze(INPUT)).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
+    expect(warn).toHaveBeenCalledWith(
+      {
+        model: 'test-model',
+        attempt: 1,
+        status: 401,
+        code: 'invalid_api_key',
+        type: 'invalid_request_error',
+      },
+      'LLM request failed',
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('sk-abc');
   });
 
   it('fails with 502 LLM_INVALID_OUTPUT when the output is invalid twice', async () => {

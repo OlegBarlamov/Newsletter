@@ -20,29 +20,46 @@ export interface OpenAiResponsesApi {
 }
 
 const ATTEMPTS = 2; // the first try and one retry when the output is invalid
+/** How much of an invalid model output to put in the log. */
+const LOG_EXCERPT_CHARS = 500;
+
+/** Where failures are logged (Fastify's logger fits). */
+export interface LlmLog {
+  warn(details: object, message: string): void;
+}
 
 /** Summary + sentiment from OpenAI in one request (Responses API, strict JSON schema). */
 export class OpenAiLlmClient implements LlmClient {
   readonly provider = 'openai';
   readonly model: string;
   private readonly client: OpenAiResponsesApi;
+  private readonly log: LlmLog;
 
-  constructor(options: { apiKey: string; model: string; client?: OpenAiResponsesApi }) {
+  constructor(options: {
+    apiKey: string;
+    model: string;
+    client?: OpenAiResponsesApi;
+    log?: LlmLog;
+  }) {
     this.model = options.model;
     this.client =
       options.client ?? new OpenAI({ apiKey: options.apiKey, timeout: 30_000, maxRetries: 1 });
+    this.log = options.log ?? { warn: () => {} };
   }
 
   async analyze({ title, text }: LlmInput, signal?: AbortSignal): Promise<AnalysisOutput> {
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      const output = await this.request(title, text, signal);
+      const output = await this.request(title, text, attempt, signal);
       if (output) return output;
     }
     throw apiError('LLM_INVALID_OUTPUT', 'The AI provider returned an invalid analysis.');
   }
 
-  /** One request. Returns null when the output is invalid: bad JSON, failed check or a refusal. */
-  private async request(title: string, text: string, signal?: AbortSignal) {
+  /**
+   * One request. Returns null when the output is invalid (a refusal, bad JSON or a failed check);
+   * every invalid output and every API error is logged with the reason.
+   */
+  private async request(title: string, text: string, attempt: number, signal?: AbortSignal) {
     let response;
     try {
       response = await this.client.responses.create(
@@ -63,16 +80,46 @@ export class OpenAiLlmClient implements LlmClient {
         { signal },
       );
     } catch (err) {
+      this.logApiError(err, attempt);
       throw toApiError(err);
     }
 
-    const refused = response.output.some((item) => item.content?.some((c) => c.type === 'refusal'));
-    if (refused) return null;
-    try {
-      return parseAnalysisOutput(JSON.parse(response.output_text));
-    } catch {
+    const invalid = (reason: string) => {
+      this.log.warn(
+        {
+          model: this.model,
+          attempt,
+          reason,
+          output: response.output_text.slice(0, LOG_EXCERPT_CHARS),
+        },
+        'LLM returned an invalid analysis',
+      );
       return null;
+    };
+
+    const refused = response.output.some((item) => item.content?.some((c) => c.type === 'refusal'));
+    if (refused) return invalid('refusal');
+    let json: unknown;
+    try {
+      json = JSON.parse(response.output_text);
+    } catch {
+      return invalid('output is not valid JSON');
     }
+    try {
+      return parseAnalysisOutput(json);
+    } catch (err) {
+      // `parseAnalysisOutput` names the failing field, e.g. "keyPoints must be a list of 3–5 items".
+      return invalid(err instanceof Error ? err.message : 'failed the output check');
+    }
+  }
+
+  /** Status and code only: the SDK's error message can contain part of the API key. */
+  private logApiError(err: unknown, attempt: number) {
+    if (!(err instanceof OpenAI.APIError)) return;
+    this.log.warn(
+      { model: this.model, attempt, status: err.status, code: err.code, type: err.type },
+      'LLM request failed',
+    );
   }
 }
 
