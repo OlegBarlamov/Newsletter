@@ -6,7 +6,7 @@
 export interface Config {
   PORT: number;
   HOST: string;
-  /** Postgres connection string. Unused until the Drizzle repositories land (in-memory for now). */
+  /** Unset = PGlite in `data/pglite`; `memory://` = PGlite in memory (tests); else a Postgres URL. */
   DATABASE_URL?: string;
 
   /** `mock` = deterministic lexicon analysis; `openai` needs `OPENAI_API_KEY` and `OPENAI_MODEL`. */
