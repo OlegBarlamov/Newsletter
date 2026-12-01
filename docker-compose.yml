@@ -1,5 +1,5 @@
 # Local development database. `npm run db:up` starts it; the API's default DATABASE_URL points here.
-# The credentials below are for this local container only; production uses Neon.
+# The credentials below are for this local container only; production uses Render Postgres (render.yaml).
 name: news-insight
 
 services:
