@@ -2,21 +2,16 @@ import {
   AnalysisSchema,
   AnalyzeResponseSchema,
   ErrorResponseSchema,
-  HealthResponseSchema,
   HistoryResponseSchema,
-  RefreshResponseSchema,
   SearchResponseSchema,
   SourcesResponseSchema,
   type ArticleRef,
   type HistoryQuery,
-  type SearchQuery,
 } from '@news-insight/shared';
 import type { z } from 'zod';
 
-/** Query params as the client sends them: everything optional, server applies defaults. */
-type Params<T> = { [K in keyof T]?: T[K] };
-export type SearchParams = Params<SearchQuery>;
-export type HistoryParams = Params<HistoryQuery>;
+/** History query params as the client sends them: all optional, the server applies defaults. */
+export type HistoryParams = Partial<HistoryQuery>;
 
 /** An API failure carrying the server's `{ error: { code, message } }` payload. */
 export class ApiRequestError extends Error {
@@ -24,19 +19,10 @@ export class ApiRequestError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
-    /** Seconds from the `Retry-After` header (429/503), when the server sends one. */
-    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiRequestError';
   }
-}
-
-/** `Retry-After` in seconds (delta form only; HTTP dates are ignored). */
-function parseRetryAfter(res: Response): number | undefined {
-  const value = res.headers.get('retry-after');
-  if (!value || !/^\d+$/.test(value.trim())) return undefined;
-  return Number(value);
 }
 
 function toQueryString(params: Record<string, string | number | undefined>) {
@@ -48,8 +34,12 @@ function toQueryString(params: Record<string, string | number | undefined>) {
   return qs ? `?${qs}` : '';
 }
 
-/** Fetch, and turn non-2xx responses into `ApiRequestError`. Returns the parsed JSON body. */
-async function send(path: string, init?: RequestInit): Promise<{ res: Response; body: unknown }> {
+/** Fetch `/api<path>`, turn non-2xx responses into `ApiRequestError`, and validate the body. */
+async function request<S extends z.ZodType>(
+  schema: S,
+  path: string,
+  init?: RequestInit,
+): Promise<z.output<S>> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -66,28 +56,13 @@ async function send(path: string, init?: RequestInit): Promise<{ res: Response; 
 
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const retryAfter = parseRetryAfter(res);
-    const parsed = ErrorResponseSchema.safeParse(body);
-    if (parsed.success) {
-      const { code, message } = parsed.data.error;
-      throw new ApiRequestError(res.status, code, message, retryAfter);
+    const error = ErrorResponseSchema.safeParse(body);
+    if (error.success) {
+      throw new ApiRequestError(res.status, error.data.error.code, error.data.error.message);
     }
-    throw new ApiRequestError(
-      res.status,
-      'HTTP_ERROR',
-      `Request failed (HTTP ${res.status})`,
-      retryAfter,
-    );
+    throw new ApiRequestError(res.status, 'HTTP_ERROR', `Request failed (HTTP ${res.status})`);
   }
-  return { res, body };
-}
 
-async function request<S extends z.ZodType>(
-  schema: S,
-  path: string,
-  init?: RequestInit,
-): Promise<z.output<S>> {
-  const { res, body } = await send(path, init);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new ApiRequestError(res.status, 'BAD_RESPONSE', 'Unexpected response from the server.');
@@ -95,21 +70,17 @@ async function request<S extends z.ZodType>(
   return parsed.data;
 }
 
-const jsonBody = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-});
-
 export const api = {
-  health: () => request(HealthResponseSchema, '/health'),
   sources: () => request(SourcesResponseSchema, '/sources'),
-  search: (query: SearchParams, signal?: AbortSignal) =>
-    request(SearchResponseSchema, `/search${toQueryString(query)}`, { signal }),
-  /** The Refresh button: no body; the server applies the per-source cooldown. */
-  refreshFeed: () => request(RefreshResponseSchema, '/feed/refresh', { method: 'POST' }),
+  /** An empty `q` returns the latest headlines. */
+  search: (q: string, signal?: AbortSignal) =>
+    request(SearchResponseSchema, `/search${toQueryString({ q })}`, { signal }),
   analyze: (article: ArticleRef) =>
-    request(AnalyzeResponseSchema, '/analyses', jsonBody('POST', article)),
+    request(AnalyzeResponseSchema, '/analyses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(article),
+    }),
   history: (query: HistoryParams, signal?: AbortSignal) =>
     request(HistoryResponseSchema, `/analyses${toQueryString(query)}`, { signal }),
   analysis: (id: string, signal?: AbortSignal) =>

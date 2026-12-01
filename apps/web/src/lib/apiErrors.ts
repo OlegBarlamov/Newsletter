@@ -9,13 +9,13 @@ export interface ErrorDescription {
   retryable: boolean;
 }
 
-/** The analyze failures from SPEC §3 that get their own message (422, 429, 502, 503, 504). */
-type AnalyzeErrorCode = Extract<
-  ErrorCode,
-  'NO_CONTENT' | 'RATE_LIMITED' | 'LLM_INVALID_OUTPUT' | 'LLM_UNAVAILABLE' | 'LLM_TIMEOUT'
->;
-
-const ANALYZE_ERRORS: Record<AnalyzeErrorCode, ErrorDescription> = {
+/**
+ * Failures that get their own message. `message: null` means the server's message is shown
+ * (it is written to be safe for users).
+ */
+const KNOWN_ERRORS: Partial<
+  Record<ErrorCode, { title: string; message: string | null; retryable: boolean }>
+> = {
   NO_CONTENT: {
     title: 'Nothing to analyze',
     message:
@@ -42,36 +42,19 @@ const ANALYZE_ERRORS: Record<AnalyzeErrorCode, ErrorDescription> = {
     message: 'The AI took too long to respond. Please try again.',
     retryable: true,
   },
+  SOURCE_UNAVAILABLE: { title: 'The news source is unavailable', message: null, retryable: true },
 };
-
-const isAnalyzeCode = (code: string): code is AnalyzeErrorCode => code in ANALYZE_ERRORS;
-
-/** Falls back to the HTTP status when the body has no API code (e.g. a gateway 504). */
-function analyzeCodeFor(error: ApiRequestError): AnalyzeErrorCode | undefined {
-  if (isAnalyzeCode(error.code)) return error.code;
-  if (error.code !== 'HTTP_ERROR') return undefined;
-  return (Object.keys(ANALYZE_ERRORS) as AnalyzeErrorCode[]).find(
-    (code) => ERROR_STATUS[code] === error.status,
-  );
-}
-
-const formatWait = (seconds: number) =>
-  seconds < 60 ? `${seconds} s` : `${Math.ceil(seconds / 60)} min`;
 
 /** A clear, user-facing description of a failed `POST /api/analyses`. */
 export function describeAnalyzeError(error: unknown): ErrorDescription {
   if (error instanceof ApiRequestError) {
-    const code = analyzeCodeFor(error);
-    if (code) {
-      const description = ANALYZE_ERRORS[code];
-      const wait = error.retryAfterSeconds;
-      if (wait !== undefined && wait > 0 && (code === 'RATE_LIMITED' || code === 'LLM_UNAVAILABLE'))
-        return {
-          ...description,
-          message: `${description.message} (Retry in ${formatWait(wait)}.)`,
-        };
-      return description;
-    }
+    // Without an API code (e.g. a gateway 504), fall back to the HTTP status.
+    const code =
+      error.code === 'HTTP_ERROR'
+        ? (Object.keys(KNOWN_ERRORS) as ErrorCode[]).find((c) => ERROR_STATUS[c] === error.status)
+        : error.code;
+    const known = code ? KNOWN_ERRORS[code as ErrorCode] : undefined;
+    if (known) return { ...known, message: known.message ?? error.message };
   }
   return { title: 'Analysis failed', message: errorMessage(error), retryable: true };
 }

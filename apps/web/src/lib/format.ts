@@ -14,11 +14,11 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 /** "3 hours ago", "yesterday", "just now". */
-export function formatRelativeTime(iso: string | null, now: Date = new Date()): string {
+export function formatRelativeTime(iso: string | null): string {
   if (!iso) return 'Unknown date';
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return 'Unknown date';
-  const seconds = Math.round((time - now.getTime()) / 1000);
+  const seconds = Math.round((time - Date.now()) / 1000);
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size)
       return relativeFormatter.format(Math.trunc(seconds / size), unit);
@@ -35,3 +35,5 @@ export function formatDateTime(iso: string | null): string {
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
+
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
