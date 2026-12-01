@@ -36,12 +36,18 @@ export class GNewsSource implements NewsSource {
     this.lang = options.lang ?? 'en';
   }
 
-  latest({ limit, signal }: SourceRequest): Promise<ArticleRef[]> {
-    return this.get('top-headlines', { category: 'general', max: String(limit) }, signal);
+  latest({ limit, before, signal }: SourceRequest): Promise<ArticleRef[]> {
+    const params = { category: 'general', max: String(limit), ...toParam(before) };
+    return this.get('top-headlines', params, signal);
   }
 
-  search(query: string, { limit, signal }: SourceRequest): Promise<ArticleRef[]> {
-    const params = { q: toGNewsQuery(query), max: String(limit), sortby: 'publishedAt' };
+  search(query: string, { limit, before, signal }: SourceRequest): Promise<ArticleRef[]> {
+    const params = {
+      q: toGNewsQuery(query),
+      max: String(limit),
+      sortby: 'publishedAt',
+      ...toParam(before),
+    };
     return this.get('search', params, signal);
   }
 
@@ -71,6 +77,16 @@ export class GNewsSource implements NewsSource {
       return article ? [article] : [];
     });
   }
+}
+
+/**
+ * GNews `to` means "published at or before" and its timestamps have whole seconds, so one second
+ * earlier than `before` gives "strictly before".
+ */
+function toParam(before: string | undefined): { to?: string } {
+  if (!before) return {};
+  const to = new Date(Date.parse(before) - 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return { to };
 }
 
 /** Maps one GNews article; returns null (the item is dropped) when it is not a valid ArticleRef. */

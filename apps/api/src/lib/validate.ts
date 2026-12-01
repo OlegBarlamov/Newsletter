@@ -4,6 +4,7 @@ import {
   HISTORY_MAX_LIMIT,
   HISTORY_PAGE_SIZE,
   type HistoryQuery,
+  type SearchQuery,
   SENTIMENT_LABELS,
   type SentimentLabel,
 } from '@news-insight/shared';
@@ -84,20 +85,27 @@ export function parseArticleRef(value: unknown): ArticleRef {
   };
 }
 
-/** `GET /api/search?q=` */
-export function parseSearchQuery(query: unknown): { q: string } {
+/** `GET /api/search?q=&before=` */
+export function parseSearchQuery(query: unknown): SearchQuery {
   const params = isObject(query) ? query : {};
-  return { q: queryParam(params.q, 'q', 200) ?? '' };
+  const before = queryParam(params.before, 'before', 40);
+  if (before !== undefined && isNaN(Date.parse(before))) {
+    fail('before must be an ISO 8601 date');
+  }
+  return {
+    q: queryParam(params.q, 'q', 200) ?? '',
+    // Normalized, so it compares correctly with the ISO `publishedAt` strings.
+    before: before && new Date(before).toISOString(),
+  };
 }
 
-/** `GET /api/analyses?q=&sentiment=&sourceId=&offset=&limit=` */
+/** `GET /api/analyses?q=&sentiment=&offset=&limit=` */
 export function parseHistoryQuery(query: unknown): HistoryQuery {
   const params = isObject(query) ? query : {};
   const sentiment = queryParam(params.sentiment, 'sentiment', 20);
   return {
     q: queryParam(params.q, 'q', 200),
     sentiment: sentiment === undefined ? undefined : sentimentLabel(sentiment, 'sentiment'),
-    sourceId: queryParam(params.sourceId, 'sourceId', 100),
     offset: queryInt(params.offset, 'offset', 0, Number.MAX_SAFE_INTEGER, 0),
     limit: queryInt(params.limit, 'limit', 1, HISTORY_MAX_LIMIT, HISTORY_PAGE_SIZE),
   };

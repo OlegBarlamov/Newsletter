@@ -23,7 +23,6 @@ export type NewAnalysis = Omit<AnalysisRecord, 'id'>;
 export interface AnalysisFilter {
   q?: string;
   sentiment?: SentimentLabel;
-  sourceId?: string;
 }
 
 /** Reads return the API `Analysis` (the analysis joined with its article). */
@@ -88,7 +87,7 @@ export class InMemoryAnalysisRepository implements AnalysisRepository {
     return found ? this.join(found) : null;
   }
 
-  async list({ q, sentiment, sourceId }: AnalysisFilter, page: { offset: number; limit: number }) {
+  async list({ q, sentiment }: AnalysisFilter, page: { offset: number; limit: number }) {
     const text = q?.toLowerCase();
     return [...this.rows]
       .reverse()
@@ -96,7 +95,6 @@ export class InMemoryAnalysisRepository implements AnalysisRepository {
       .filter(
         (a) =>
           (!sentiment || a.sentiment.label === sentiment) &&
-          (!sourceId || a.article.sourceId === sourceId) &&
           (!text ||
             a.article.title.toLowerCase().includes(text) ||
             a.tldr.toLowerCase().includes(text)),

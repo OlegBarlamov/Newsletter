@@ -1,4 +1,5 @@
 import type { ArticleRef, HistoryQuery, SearchResponse } from '@news-insight/shared';
+import type { InfiniteData } from '@tanstack/react-query';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -8,17 +9,15 @@ import {
 } from '@tanstack/react-query';
 import { api } from './client';
 
-export type HistoryFilter = Pick<HistoryQuery, 'q' | 'sentiment' | 'sourceId'>;
+export type HistoryFilter = Pick<HistoryQuery, 'q' | 'sentiment'>;
 
-export function useSources() {
-  return useQuery({ queryKey: ['sources'], queryFn: api.sources, staleTime: Infinity });
-}
-
-/** Search results or, with an empty `q`, the latest headlines. */
+/** Search results or, with an empty `q`, the latest headlines; "Load more" asks for older ones. */
 export function useSearch(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['search', q],
-    queryFn: ({ signal }) => api.search(q, signal),
+    queryFn: ({ pageParam, signal }) => api.search(q, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
   });
 }
 
@@ -47,12 +46,16 @@ export function useAnalyze() {
     onSuccess: ({ analysis }, article) => {
       queryClient.setQueryData(['analyses', 'detail', analysis.id], analysis);
       // Flag the article as analyzed in every cached search result that shows it.
-      queryClient.setQueriesData<SearchResponse>({ queryKey: ['search'] }, (data) =>
+      queryClient.setQueriesData<InfiniteData<SearchResponse>>({ queryKey: ['search'] }, (data) =>
         data
           ? {
-              results: data.results.map((r) =>
-                r.url === article.url ? { ...r, analysisId: analysis.id } : r,
-              ),
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                results: page.results.map((r) =>
+                  r.url === article.url ? { ...r, analysisId: analysis.id } : r,
+                ),
+              })),
             }
           : data,
       );

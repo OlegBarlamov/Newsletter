@@ -6,7 +6,6 @@ import type {
   HistoryQuery,
   HistoryResponse,
   SearchResponse,
-  SourcesResponse,
 } from '@news-insight/shared';
 
 /** History query params as the client sends them: all optional, the server applies defaults. */
@@ -67,10 +66,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  sources: () => request<SourcesResponse>('/sources'),
-  /** An empty `q` returns the latest headlines. */
-  search: (q: string, signal?: AbortSignal) =>
-    request<SearchResponse>(`/search${toQueryString({ q })}`, { signal }),
+  /** An empty `q` returns the latest headlines; `before` is the previous page's `nextBefore`. */
+  search: (q: string, before: string | undefined, signal?: AbortSignal) =>
+    request<SearchResponse>(`/search${toQueryString({ q, before })}`, { signal }),
   analyze: (article: ArticleRef) =>
     request<AnalyzeResponse>('/analyses', {
       method: 'POST',

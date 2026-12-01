@@ -40,9 +40,6 @@ describe('API smoke tests (mock mode)', () => {
       llm: { provider: 'mock', model: 'mock-lexicon-v1' },
       sources: ['mock'],
     });
-    expect((await get('/api/sources')).json()).toEqual({
-      sources: [{ id: 'mock', name: 'Mock News' }],
-    });
   });
 
   it('returns the top headlines, newest first', async () => {
@@ -50,6 +47,20 @@ describe('API smoke tests (mock mode)', () => {
     expect(results).toHaveLength(10);
     const times = results.map((a) => Date.parse(a.publishedAt!));
     expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+
+  it('pages to older articles with nextBefore', async () => {
+    const page1 = (await get('/api/search')).json<SearchResponse>();
+    expect(page1.nextBefore).toBe(page1.results.at(-1)!.publishedAt);
+
+    const res = await get(`/api/search?before=${encodeURIComponent(page1.nextBefore!)}`);
+    const page2 = res.json<SearchResponse>();
+    expect(page2.results.length).toBeGreaterThan(0);
+    expect(page2.results.length).toBeLessThan(10);
+    expect(page2.nextBefore).toBeNull();
+    for (const a of page2.results) expect(a.publishedAt! < page1.nextBefore!).toBe(true);
+
+    expect((await get('/api/search?before=yesterday')).statusCode).toBe(400);
   });
 
   it('searches titles and snippets case-insensitively', async () => {
@@ -114,8 +125,6 @@ describe('API smoke tests (mock mode)', () => {
     expect(byText.items.map((a) => a.article.url)).toEqual([solar.url]);
     const bySentiment = (await get('/api/analyses?sentiment=positive')).json<HistoryResponse>();
     expect(bySentiment.items.map((a) => a.article.url)).toEqual([solar.url]);
-    const bySource = (await get('/api/analyses?sourceId=other')).json<HistoryResponse>();
-    expect(bySource.items).toEqual([]);
 
     const page1 = (await get('/api/analyses?limit=1')).json<HistoryResponse>();
     expect(page1).toEqual({ items: [all.items[0]], nextOffset: 1 });

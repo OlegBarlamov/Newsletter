@@ -3,6 +3,8 @@ import type { ArticleRef } from '@news-insight/shared';
 export interface SourceRequest {
   /** Upper bound on how many articles to return. */
   limit: number;
+  /** Only articles published strictly before this ISO 8601 time ("Load more"). */
+  before?: string;
   signal?: AbortSignal;
 }
 
@@ -14,7 +16,7 @@ export interface SourceRequest {
 export interface NewsSource {
   /** Stable id, stored as `ArticleRef.sourceId` (e.g. `gnews`, `mock`). */
   id: string;
-  /** Display name for the History source filter. */
+  /** Display name, used in error messages. */
   name: string;
   /** The newest articles ("Top stories"), newest first. */
   latest(req: SourceRequest): Promise<ArticleRef[]>;

@@ -66,7 +66,7 @@ export interface AnalyzeResponse {
 }
 
 // ---------------------------------------------------------------------------
-// Search: `GET /api/search?q=` (live from the configured news source; no paging)
+// Search: `GET /api/search?q=&before=` (live from the configured news source)
 // ---------------------------------------------------------------------------
 
 export const SEARCH_LIMIT = 10;
@@ -74,6 +74,8 @@ export const SEARCH_LIMIT = 10;
 export interface SearchQuery {
   /** Empty means the latest headlines ("Top stories"). */
   q: string;
+  /** Only articles published strictly before this ISO 8601 time: the previous page's `nextBefore`. */
+  before?: string;
 }
 
 export interface SearchResult extends ArticleRef {
@@ -83,11 +85,17 @@ export interface SearchResult extends ArticleRef {
 
 /** A source failure is an error response (`SOURCE_UNAVAILABLE`), not part of this body. */
 export interface SearchResponse {
+  /** Up to `SEARCH_LIMIT` articles. */
   results: SearchResult[];
+  /**
+   * "Load more": pass this back as `before` to get older articles. It is the oldest `publishedAt`
+   * on this page, or `null` when the page was not full (no more articles).
+   */
+  nextBefore: string | null;
 }
 
 // ---------------------------------------------------------------------------
-// History: `GET /api/analyses?q=&sentiment=&sourceId=&offset=&limit=`
+// History: `GET /api/analyses?q=&sentiment=&offset=&limit=`
 // ---------------------------------------------------------------------------
 
 export const HISTORY_PAGE_SIZE = 20;
@@ -97,7 +105,6 @@ export interface HistoryQuery {
   /** Matches the article title or the TL;DR, case-insensitively. */
   q?: string;
   sentiment?: SentimentLabel;
-  sourceId?: string;
   offset: number;
   limit: number;
 }
@@ -109,18 +116,8 @@ export interface HistoryResponse {
 }
 
 // ---------------------------------------------------------------------------
-// Sources & health
+// Health
 // ---------------------------------------------------------------------------
-
-export interface SourceSummary {
-  id: string;
-  name: string;
-}
-
-/** `GET /api/sources`: the configured news source(s); used by the History source filter. */
-export interface SourcesResponse {
-  sources: SourceSummary[];
-}
 
 /** `GET /api/health`. */
 export interface HealthResponse {

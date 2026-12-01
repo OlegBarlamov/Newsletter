@@ -1,15 +1,16 @@
 import { SENTIMENT_LABELS, type SentimentLabel } from '@news-insight/shared';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useHistory, useSources } from '../api/hooks';
+import { useHistory } from '../api/hooks';
 import { ContentStatusBadge, SentimentBadge } from '../components/Badges';
 import { Button, ButtonLink } from '../components/Button';
+import { LoadMore } from '../components/LoadMore';
 import { EmptyState, ErrorState, Skeleton } from '../components/StateViews';
 import { capitalize, formatDateTime } from '../lib/format';
 import { inputClass } from '../lib/styles';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 
-/** Analyzed articles. All filters live in the URL (`q`, `sentiment`, `sourceId`). */
+/** Analyzed articles. All filters live in the URL (`q`, `sentiment`). */
 export function HistoryPage() {
   useDocumentTitle('History');
   const [params, setParams] = useSearchParams();
@@ -17,21 +18,19 @@ export function HistoryPage() {
   const sentimentParam = params.get('sentiment') as SentimentLabel | null;
   const sentiment =
     sentimentParam && SENTIMENT_LABELS.includes(sentimentParam) ? sentimentParam : undefined;
-  const sourceId = params.get('sourceId') ?? '';
-  const hasFilters = Boolean(q || sentiment || sourceId);
+  const hasFilters = Boolean(q || sentiment);
 
-  const sources = useSources();
-  const history = useHistory({ q: q || undefined, sentiment, sourceId: sourceId || undefined });
+  const history = useHistory({ q: q || undefined, sentiment });
   const items = history.data?.pages.flatMap((p) => p.items) ?? [];
 
-  const setFilter = (key: 'q' | 'sentiment' | 'sourceId', value: string) => {
+  const setFilter = (key: 'q' | 'sentiment', value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next);
   };
 
-  // The text filter applies on Enter or the Search button; the selects apply on change.
+  // The text filter applies on Enter or the Search button; the sentiment select on change.
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFilter('q', String(new FormData(event.currentTarget).get('q') ?? '').trim());
@@ -77,22 +76,6 @@ export function HistoryPage() {
             {SENTIMENT_LABELS.map((s) => (
               <option key={s} value={s}>
                 {capitalize(s)}
-              </option>
-            ))}
-          </select>
-          <label className="sr-only" htmlFor="history-source">
-            Source
-          </label>
-          <select
-            id="history-source"
-            value={sourceId}
-            onChange={(e) => setFilter('sourceId', e.target.value)}
-            className={`${inputClass} min-w-0 flex-1 sm:w-auto sm:flex-none`}
-          >
-            <option value="">All sources</option>
-            {sources.data?.sources.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
               </option>
             ))}
           </select>
@@ -171,26 +154,7 @@ export function HistoryPage() {
               </li>
             ))}
           </ul>
-          {history.isFetchNextPageError ? (
-            <ErrorState
-              title="Could not load more"
-              error={history.error}
-              onRetry={() => void history.fetchNextPage()}
-            />
-          ) : (
-            <div className="flex justify-center pt-2">
-              {history.hasNextPage ? (
-                <Button
-                  loading={history.isFetchingNextPage}
-                  onClick={() => void history.fetchNextPage()}
-                >
-                  {history.isFetchingNextPage ? 'Loading…' : 'Load more'}
-                </Button>
-              ) : (
-                <p className="text-sm text-slate-500">You’re all caught up</p>
-              )}
-            </div>
-          )}
+          <LoadMore query={history} />
         </div>
       )}
     </div>

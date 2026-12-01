@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useSearch } from '../api/hooks';
 import { ArticleCard } from '../components/ArticleCard';
 import { Button } from '../components/Button';
+import { LoadMore } from '../components/LoadMore';
 import { ArticleListSkeleton, EmptyState, ErrorState } from '../components/StateViews';
 import { inputClass } from '../lib/styles';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
@@ -12,7 +13,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q')?.trim() ?? '';
   const search = useSearch(q);
-  const results = search.data?.results ?? [];
+  const results = search.data?.pages.flatMap((p) => p.results) ?? [];
   useDocumentTitle(q ? `“${q}”` : 'Top stories');
 
   // Searches only on Enter or the Search button.
@@ -93,6 +94,7 @@ export function SearchPage() {
           {results.map((r) => (
             <ArticleCard key={r.url} article={r} analysisId={r.analysisId} />
           ))}
+          <LoadMore query={search} />
         </section>
       )}
     </div>

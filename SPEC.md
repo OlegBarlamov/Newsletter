@@ -9,13 +9,13 @@
 **In scope**
 
 1. **Top stories**: the news source's latest headlines, fetched live.
-2. **Search**: live from the news source, up to 10 results, no paging.
+2. **Search**: live from the news source, 10 results per page; "Load more" asks for articles published before the oldest one shown. Top stories pages the same way.
 3. **Analyze** an article: extract its full text, then OpenAI returns a summary (TL;DR and key points) and sentiment as validated structured output. Analyzing the same URL again returns the stored result.
 4. **Store** analyzed articles and their analyses in Postgres.
-5. **History**: every analysis, with text, sentiment and source filters, "Load more", and a detail page.
+5. **History**: every analysis, with text and sentiment filters, "Load more", and a detail page.
 6. **Mock mode** (the default): the full UX runs locally with no keys and no setup, using a fixture source, a mock extractor and a mock LLM with deterministic scenarios. Real implementations are switched on through env.
 
-**Out of scope:** auth and multiple users, reading or bookmark lists, re-analyzing or deleting analyses, background ingestion (cron, refresh), several news sources at once, storing or searching articles that were not analyzed, search paging, queues, getting around paywalls.
+**Out of scope:** auth and multiple users, reading or bookmark lists, re-analyzing or deleting analyses, background ingestion (cron, refresh), several news sources at once, storing or searching articles that were not analyzed, queues, getting around paywalls.
 
 ## 2. Key decisions
 
@@ -42,7 +42,7 @@ apps/api         Fastify (buildApp) → Vercel Function | local server
   services/        analysisService.ts: stored result → extract → LLM → save
   repositories/    one file per repository: interface + in-memory implementation
                    (the Drizzle implementation goes next to it)
-  routes/          health, sources, search, analyses
+  routes/          health, search, analyses
   app.ts           builds every dependency in one place
 packages/shared  TypeScript types (the API contract); input checks live in apps/api/src/lib/validate.ts
 ```
@@ -64,10 +64,9 @@ Only analyzed articles are stored.
 | Method | Path                                                   | Notes                                                       |
 | ------ | ------------------------------------------------------ | ----------------------------------------------------------- |
 | GET    | `/api/health`                                          | LLM provider and model, source id                           |
-| GET    | `/api/sources`                                         | `{ sources: [{ id, name }] }` for the History filter        |
-| GET    | `/api/search?q=`                                       | `{ results }`, up to 10; empty `q` = Top stories            |
+| GET    | `/api/search?q=&before=` | `{ results, nextBefore }`, up to 10; empty `q` = Top stories; `before` = previous `nextBefore` (older articles) |
 | POST   | `/api/analyses`                                        | analyze, or return the stored result; rate-limited          |
-| GET    | `/api/analyses?q=&sentiment=&sourceId=&offset=&limit=` | history: `{ items, nextOffset }` (`null` when no more)      |
+| GET    | `/api/analyses?q=&sentiment=&offset=&limit=` | history: `{ items, nextOffset }` (`null` when no more)      |
 | GET    | `/api/analyses/:id`                                    | detail                                                      |
 
 Errors share one shape: `{ error: { code, message } }`.
@@ -80,6 +79,7 @@ The defaults are full mock mode. Production sets `LLM_PROVIDER=openai`, `EXTRACT
 
 ## 7. Risks
 
-- **GNews free tier**: 10 articles per request, 100 requests a day, results may be delayed. Every search and every Top stories load calls it. A short in-memory cache of the top headlines is a possible later step.
+- **GNews free tier**: 10 articles per request, 100 requests a day, a 12-hour delay and 30 days of history. Every search, Top stories load and "Load more" calls it. A short in-memory cache of the top headlines is a possible later step.
+- **Top stories paging**: GNews ranks top headlines rather than sorting them by time, so "Load more" (articles older than the oldest shown) can skip a few stories. Acceptable for this app.
 - **Vercel Function limits** (duration, bundle size with jsdom). Set `maxDuration`; the fallback is Render with Docker.
 - **The per-IP rate limit counts per instance on serverless.** Acceptable for a demo.

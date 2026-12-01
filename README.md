@@ -37,18 +37,17 @@ Analyzing the same URL again returns the stored result (`cached: true`); failed 
 - **Top stories**: the source's latest headlines.
 - **Search**: live from the news source, up to 10 results.
 - **Analyze**: TL;DR, key points and sentiment (label, score from -1 to 1, rationale). Stored by URL, so an article is analyzed once.
-- **History**: every analysis, filterable by text, sentiment and source, with "Load more" and a detail page.
+- **History**: every analysis, filterable by text and sentiment, with "Load more" and a detail page.
 
 ## API
 
-| Method | Path                                                   | Notes                                      |
-| ------ | ------------------------------------------------------ | ------------------------------------------ |
-| GET    | `/api/health`                                          | LLM provider and source                    |
-| GET    | `/api/sources`                                         | `{ sources }` for the History filter       |
-| GET    | `/api/search?q=`                                       | `{ results }`; empty `q` = Top stories     |
-| POST   | `/api/analyses`                                        | body `ArticleRef` → `{ analysis, cached }` |
-| GET    | `/api/analyses?q=&sentiment=&sourceId=&offset=&limit=` | `{ items, nextOffset }`                    |
-| GET    | `/api/analyses/:id`                                    | detail                                     |
+| Method | Path                                         | Notes                                                                                                     |
+| ------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`                                | LLM provider and source                                                                                   |
+| GET    | `/api/search?q=&before=`                     | `{ results, nextBefore }`; empty `q` = Top stories; pass `nextBefore` back as `before` for older articles |
+| POST   | `/api/analyses`                              | body `ArticleRef` → `{ analysis, cached }`                                                                |
+| GET    | `/api/analyses?q=&sentiment=&offset=&limit=` | `{ items, nextOffset }`                                                                                   |
+| GET    | `/api/analyses/:id`                          | detail                                                                                                    |
 
 Errors share one shape: `{ error: { code, message } }`.
 
@@ -82,7 +81,7 @@ Errors share one shape: `{ error: { code, message } }`.
 
 ## Adding a news source
 
-Write an adapter in `apps/api/src/sources/` that implements `NewsSource` (`latest` and `search`), then add its value to the `NEWS_SOURCE` enum in `apps/api/src/config.ts` and one `case` in `createNewsSource` (`apps/api/src/sources/index.ts`).
+Write an adapter in `apps/api/src/sources/` that implements `NewsSource` (`latest` and `search`), then add its value to the `NEWS_SOURCE` options in `loadConfig` (`apps/api/src/config.ts`) and one `case` in `createNewsSource` (`apps/api/src/sources/index.ts`).
 
 ## Layout
 

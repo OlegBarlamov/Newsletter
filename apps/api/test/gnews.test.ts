@@ -66,7 +66,7 @@ describe('GNewsSource', () => {
       jsonResponse({ totalArticles: 0, articles: [] }),
     );
 
-    await source.search('AI & chips C++', { limit: 5 });
+    await source.search('AI & chips C++', { limit: 5, before: '2026-11-30T10:00:00.000Z' });
 
     const url = new URL(String(fetch.mock.calls[0]![0]));
     expect(url.pathname).toBe('/api/v4/search');
@@ -75,6 +75,8 @@ describe('GNewsSource', () => {
       q: 'AI "&" chips "C++"',
       max: '5',
       sortby: 'publishedAt',
+      // `before` minus one second: GNews `to` is inclusive.
+      to: '2026-11-30T09:59:59Z',
       lang: 'en',
       apikey: API_KEY,
     });

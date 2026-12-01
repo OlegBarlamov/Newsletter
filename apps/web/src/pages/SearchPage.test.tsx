@@ -5,6 +5,23 @@ import { analysis, article, json, mockFetch, renderApp } from '../test/utils';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Search page', () => {
+  it('loads older articles with nextBefore', async () => {
+    const paths = mockFetch((url) => {
+      if (url.pathname !== '/api/search') return;
+      return url.searchParams.get('before')
+        ? json({ results: [article(2)], nextBefore: null })
+        : json({ results: [article(1)], nextBefore: '2026-11-30T10:00:00.000Z' });
+    });
+    renderApp('/');
+
+    expect(await screen.findByText('Story 1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Story 2')).toBeInTheDocument();
+    expect(screen.getByText('Story 1')).toBeInTheDocument();
+    expect(paths).toContain('/api/search?before=2026-11-30T10%3A00%3A00.000Z');
+    expect(screen.getByText('You’re all caught up')).toBeInTheDocument();
+  });
+
   it('shows top stories, searches on Enter and analyzes an article inline', async () => {
     let resolveAnalyze!: (res: Response) => void;
     const paths = mockFetch((url, init) => {

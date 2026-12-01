@@ -151,18 +151,27 @@ export class FixtureSource implements NewsSource {
 
   constructor(private readonly latencyMs = 0) {}
 
-  async latest({ limit }: SourceRequest): Promise<ArticleRef[]> {
+  async latest({ limit, before }: SourceRequest): Promise<ArticleRef[]> {
     await delay(this.latencyMs);
-    return ARTICLES.slice(0, limit).map((a) => this.toRef(a));
+    return this.page(ARTICLES, limit, before);
   }
 
-  async search(query: string, { limit }: SourceRequest): Promise<ArticleRef[]> {
+  async search(query: string, { limit, before }: SourceRequest): Promise<ArticleRef[]> {
     await delay(this.latencyMs);
     const q = query.toLowerCase();
     if (q.includes('fail')) throw new SourceError('Mock News is unavailable (simulated failure)');
-    return ARTICLES.filter((a) => `${a.title} ${a.snippet ?? ''}`.toLowerCase().includes(q))
-      .slice(0, limit)
-      .map((a) => this.toRef(a));
+    const matches = ARTICLES.filter((a) =>
+      `${a.title} ${a.snippet ?? ''}`.toLowerCase().includes(q),
+    );
+    return this.page(matches, limit, before);
+  }
+
+  /** `ARTICLES` is newest first, so a page is the first `limit` articles older than `before`. */
+  private page(articles: FixtureArticle[], limit: number, before?: string): ArticleRef[] {
+    return articles
+      .map((a) => this.toRef(a))
+      .filter((a) => !before || (a.publishedAt !== null && a.publishedAt < before))
+      .slice(0, limit);
   }
 
   private toRef(a: FixtureArticle): ArticleRef {

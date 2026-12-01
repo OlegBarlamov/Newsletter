@@ -10,7 +10,6 @@ import { createInMemoryRepositories, type Repositories } from './repositories';
 import { analysesRoutes } from './routes/analyses';
 import { healthRoutes } from './routes/health';
 import { searchRoutes } from './routes/search';
-import { sourcesRoutes } from './routes/sources';
 import { createNewsSource } from './sources';
 import type { NewsSource } from './sources/types';
 
@@ -89,7 +88,6 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await app.register(
     async (api) => {
       await api.register(healthRoutes, deps);
-      await api.register(sourcesRoutes, deps);
       await api.register(searchRoutes, deps);
       await api.register(analysesRoutes, deps);
     },
