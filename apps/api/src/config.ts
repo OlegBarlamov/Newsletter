@@ -1,61 +1,77 @@
-import { z } from 'zod';
+/**
+ * Server configuration, read from env once at startup. The defaults are full mock mode: no keys,
+ * no database, no network. Empty values (`OPENAI_API_KEY=` copied from `.env.example`) count as
+ * unset.
+ */
+export interface Config {
+  PORT: number;
+  HOST: string;
+  /** Postgres connection string. Unused until the Drizzle repositories land (in-memory for now). */
+  DATABASE_URL?: string;
 
-/** Empty values (`OPENAI_API_KEY=` copied from `.env.example`) mean "not set". */
-const unsetIfEmpty = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
-const optional = <S extends z.ZodType>(schema: S) => z.preprocess(unsetIfEmpty, schema);
+  /** `mock` = deterministic lexicon analysis; `openai` needs `OPENAI_API_KEY` and `OPENAI_MODEL`. */
+  LLM_PROVIDER: 'mock' | 'openai';
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
+  /** `mock` derives the content status from the URL; `readability` fetches the page. */
+  EXTRACTOR: 'mock' | 'readability';
 
-const int = (min: number, max: number, fallback: number) =>
-  optional(z.coerce.number().int().min(min).max(max).default(fallback));
-const secret = () => optional(z.string().trim().min(1).optional());
+  /** The one news provider: `mock` (offline fixtures) or `gnews` (needs `GNEWS_API_KEY`). */
+  NEWS_SOURCE: 'mock' | 'gnews';
+  GNEWS_API_KEY?: string;
 
-/** Server configuration from env. The defaults are full mock mode: no keys, no network. */
-const EnvSchema = z
-  .object({
-    PORT: int(1, 65_535, 3001),
-    HOST: optional(z.string().default('localhost')),
-    /** Postgres connection string. Unused until the Drizzle repositories land (in-memory for now). */
-    DATABASE_URL: secret(),
-
-    /** `mock` = deterministic lexicon analysis; `openai` needs `OPENAI_API_KEY` and `OPENAI_MODEL`. */
-    LLM_PROVIDER: optional(z.enum(['mock', 'openai']).default('mock')),
-    OPENAI_API_KEY: secret(),
-    OPENAI_MODEL: optional(z.string().trim().min(1).optional()),
-    /** `mock` derives the content status from the URL; `readability` fetches the page. */
-    EXTRACTOR: optional(z.enum(['mock', 'readability']).default('mock')),
-
-    /** The one news provider: `mock` (offline fixtures) or `gnews` (needs `GNEWS_API_KEY`). */
-    NEWS_SOURCE: optional(z.enum(['mock', 'gnews']).default('mock')),
-    GNEWS_API_KEY: secret(),
-
-    /** Article text sent to the LLM is capped at this many characters (`inputTruncated`). */
-    LLM_MAX_INPUT_CHARS: int(1_000, 500_000, 24_000),
-    /** Extracted text shorter than this is treated as partial / paywalled. */
-    MIN_FULLTEXT_CHARS: int(0, 100_000, 1_200),
-    /** Simulated latency of the mock news source and the mock LLM (tests set 0). */
-    MOCK_LATENCY_MS: int(0, 60_000, 500),
-  })
-  .superRefine((env, ctx) => {
-    const require = (key: keyof typeof env, when: string) => {
-      if (env[key]) return;
-      ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required when ${when}` });
-    };
-    if (env.LLM_PROVIDER === 'openai') {
-      require('OPENAI_API_KEY', 'LLM_PROVIDER=openai');
-      require('OPENAI_MODEL', 'LLM_PROVIDER=openai');
-    }
-    if (env.NEWS_SOURCE === 'gnews') require('GNEWS_API_KEY', 'NEWS_SOURCE=gnews');
-  });
-
-export type Config = z.infer<typeof EnvSchema>;
+  /** Article text sent to the LLM is capped at this many characters (`inputTruncated`). */
+  LLM_MAX_INPUT_CHARS: number;
+  /** Extracted text shorter than this is treated as partial / paywalled. */
+  MIN_FULLTEXT_CHARS: number;
+  /** Simulated latency of the mock news source and the mock LLM (tests set 0). */
+  MOCK_LATENCY_MS: number;
+}
 
 /**
- * Parse and validate the environment. Throws with every problem listed (values are not echoed,
- * so secrets never end up in logs). `loadConfig({})` is the full mock-mode configuration.
+ * Build the config from `env` and fail fast on bad values. Error messages name the variable but
+ * never echo its value, so secrets don't end up in logs. `loadConfig({})` is full mock mode.
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = EnvSchema.safeParse(env);
-  if (!parsed.success) {
-    throw new Error(`Invalid environment configuration: ${z.prettifyError(parsed.error)}`);
+  const str = (key: string) => env[key]?.trim() || undefined;
+
+  const int = (key: string, fallback: number) => {
+    const raw = str(key);
+    if (raw === undefined) return fallback;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`${key} must be a non-negative integer`);
+    }
+    return value;
+  };
+
+  const oneOf = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+    const raw = str(key) ?? fallback;
+    if (!allowed.includes(raw as T))
+      throw new Error(`${key} must be one of: ${allowed.join(', ')}`);
+    return raw as T;
+  };
+
+  const config: Config = {
+    PORT: int('PORT', 3001),
+    HOST: str('HOST') ?? 'localhost',
+    DATABASE_URL: str('DATABASE_URL'),
+    LLM_PROVIDER: oneOf('LLM_PROVIDER', ['mock', 'openai'], 'mock'),
+    OPENAI_API_KEY: str('OPENAI_API_KEY'),
+    OPENAI_MODEL: str('OPENAI_MODEL'),
+    EXTRACTOR: oneOf('EXTRACTOR', ['mock', 'readability'], 'mock'),
+    NEWS_SOURCE: oneOf('NEWS_SOURCE', ['mock', 'gnews'], 'mock'),
+    GNEWS_API_KEY: str('GNEWS_API_KEY'),
+    LLM_MAX_INPUT_CHARS: int('LLM_MAX_INPUT_CHARS', 24_000),
+    MIN_FULLTEXT_CHARS: int('MIN_FULLTEXT_CHARS', 1_200),
+    MOCK_LATENCY_MS: int('MOCK_LATENCY_MS', 500),
+  };
+
+  if (config.LLM_PROVIDER === 'openai' && !(config.OPENAI_API_KEY && config.OPENAI_MODEL)) {
+    throw new Error('OPENAI_API_KEY and OPENAI_MODEL are required when LLM_PROVIDER=openai');
   }
-  return parsed.data;
+  if (config.NEWS_SOURCE === 'gnews' && !config.GNEWS_API_KEY) {
+    throw new Error('GNEWS_API_KEY is required when NEWS_SOURCE=gnews');
+  }
+  return config;
 }
