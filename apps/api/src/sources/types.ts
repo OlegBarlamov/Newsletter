@@ -1,42 +1,31 @@
-import type { ArticleRef, SourceSummary } from '@news-insight/shared';
+import type { ArticleRef } from '@news-insight/shared';
 
-/** A configured source as listed by `/api/sources`, before its ingestion status is attached. */
-export type SourceInfo = Pick<SourceSummary, 'id' | 'name' | 'enabled'>;
-
-export interface SourceQuery {
-  /** Keywords; an empty string means "latest feed" (no keyword filter). */
-  text: string;
-  /** Recency window; sources may use it to narrow the request (the aggregator filters anyway). */
-  maxAgeDays: number;
-  /** Upper bound on how many items this source should return. */
+export interface SourceRequest {
+  /** Upper bound on how many articles to return. */
   limit: number;
-}
-
-export interface SourceContext {
-  signal: AbortSignal;
-}
-
-export interface SourceCapabilities {
-  /** Can answer a keyword query. */
-  search: boolean;
-  /** Can return the newest articles without a query. */
-  latest: boolean;
+  signal?: AbortSignal;
 }
 
 /**
- * One news provider. The aggregator only depends on this interface, so adding a provider means
- * writing one adapter and registering it in `registry.ts`.
+ * One news provider. The app talks to exactly one configured source through this interface
+ * (`NEWS_SOURCE`), so adding a provider means writing one adapter and one line in
+ * `sources/index.ts`.
  */
 export interface NewsSource {
+  /** Stable id, stored as `ArticleRef.sourceId` (e.g. `gnews`, `mock`). */
   id: string;
+  /** Display name for the History source filter. */
   name: string;
-  /** Adapter type from `config/sources.json` (e.g. `rss`, `guardian`). */
-  type: string;
-  capabilities: SourceCapabilities;
-  fetch(query: SourceQuery, ctx: SourceContext): Promise<ArticleRef[]>;
+  /** The newest articles ("Top stories"), newest first. */
+  latest(req: SourceRequest): Promise<ArticleRef[]>;
+  /** Keyword search, newest first. */
+  search(query: string, req: SourceRequest): Promise<ArticleRef[]>;
 }
 
-/** A source failure whose `message` is safe to show to users (no URLs with keys, no stacks). */
+/**
+ * A source failure whose `message` is safe to show to users (no URLs with keys, no stacks),
+ * e.g. "GNews daily limit reached". The search route turns it into `503 SOURCE_UNAVAILABLE`.
+ */
 export class SourceError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
