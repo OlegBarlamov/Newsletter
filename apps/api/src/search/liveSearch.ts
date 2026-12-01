@@ -19,7 +19,7 @@ export interface LiveSearchOutcome {
 
 /**
  * A live search across news sources that returns the whole merged result set, deduped and
- * sorted newest first (`SourceAggregator`, the old `MockSearchService`).
+ * sorted newest first (`SourceAggregator`).
  */
 export interface LiveSearch {
   search(criteria: LiveSearchCriteria, signal?: AbortSignal): Promise<LiveSearchOutcome>;
@@ -43,9 +43,9 @@ function compare(a: Position, b: Position): number {
 }
 
 /**
- * Interim `SearchService` that keeps the baseline behaviour (live source search on every
- * request) with stateless keyset cursors: each page re-runs the live search and returns the
- * items after the cursor position. Replaced by M-API's mock search and G's DB-first search.
+ * Interim `SearchService` for `MOCK_SOURCES=false` that keeps the baseline behaviour (live source
+ * search on every request) with stateless keyset cursors: each page re-runs the live search and
+ * returns the items after the cursor position. Replaced by G's DB-first search.
  */
 export class LiveSearchService implements SearchService {
   constructor(

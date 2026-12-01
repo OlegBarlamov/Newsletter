@@ -1,6 +1,6 @@
 import type { Config } from '../config';
-import { MOCK_SOURCES } from '../services/mock/mockArticles';
 import { loadSourcesConfig, type SearchSettings, SourcesConfigSchema } from './config';
+import { createFixtureSources } from './fixture';
 import { createSourceRegistry, type SourceDeps, type SourceRegistry } from './registry';
 
 export interface Sources {
@@ -12,8 +12,7 @@ export interface Sources {
 }
 
 /**
- * `MOCK_SOURCES=true`: the offline fixture sources. Until M-API adds `sources/fixture`, that is
- * the fixture source list only (search runs on `MockSearchService`). `false`: the sources in
+ * `MOCK_SOURCES=true`: the offline fixture sources (`sources/fixture`). `false`: the sources in
  * `config/sources.json` (or `SOURCES_CONFIG`).
  */
 export function createSources(
@@ -21,8 +20,12 @@ export function createSources(
   deps: SourceDeps = {},
 ): Sources {
   if (config.MOCK_SOURCES) {
+    const sources = createFixtureSources({ now: deps.now });
     return {
-      registry: { sources: [], summaries: MOCK_SOURCES },
+      registry: {
+        sources,
+        summaries: sources.map(({ id, name }) => ({ id, name, enabled: true })),
+      },
       settings: SourcesConfigSchema.parse({ sources: [] }).search,
       warnings: [],
     };

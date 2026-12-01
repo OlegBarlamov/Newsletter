@@ -1,5 +1,6 @@
 import type { Config } from '../config';
 import { notImplemented } from '../lib/errors';
+import { MockLlmClient } from './mockLlmClient';
 import type { LlmClient } from './types';
 
 export type { LlmClient, LlmInput } from './types';
@@ -11,23 +12,18 @@ export interface LlmDeps {
 }
 
 /** `LLM_PROVIDER=mock` (default) or `openai`. */
-export function createLlmClient({ config }: LlmDeps): LlmClient {
+export function createLlmClient({ config, mockLatencyMs }: LlmDeps): LlmClient {
   switch (config.LLM_PROVIDER) {
     case 'openai':
       // Track C: OpenAI structured outputs + zod validation + one retry (llm/openai*.ts).
-      return stubClient('openai', config.OPENAI_MODEL ?? 'unset');
+      return {
+        provider: 'openai',
+        model: config.OPENAI_MODEL ?? 'unset',
+        analyze: async () => {
+          throw notImplemented('LLM client "openai"');
+        },
+      };
     case 'mock':
-      // M-API: MockLlmClient with the lexicon logic from services/mock/mockAnalysisService.ts.
-      return stubClient('mock', 'mock-lexicon-v1');
+      return new MockLlmClient(mockLatencyMs);
   }
-}
-
-function stubClient(provider: string, model: string): LlmClient {
-  return {
-    provider,
-    model,
-    analyze: async () => {
-      throw notImplemented(`LLM client "${provider}"`);
-    },
-  };
 }

@@ -21,9 +21,40 @@ By default the app runs in **mock mode**, so the full UX works with no keys:
 - `LLM_PROVIDER=mock`: a deterministic fake analysis.
 - If `DATABASE_URL` is unset, the app uses an embedded Postgres (PGlite) at `./data/pglite`.
 
-Mock scenarios for trying every state (search terms `fail`, `quota` and `rare`; paywall and LLM-error articles) are listed in IMPLEMENTATION_PLAN.md (wave 0b) and will move here.
+To try every state, see [Mock scenarios](#mock-scenarios).
 
 To use a real Postgres instead: `docker compose up -d db` and set `DATABASE_URL=postgres://news:news@localhost:5432/news`.
+
+## Mock scenarios
+
+In mock mode (the default) every state can be reproduced deterministically. The fixtures are about 40 articles from 3 outlets on `example.com`, with timestamps relative to when the API started. Every URL scenario is on the first page of Top stories.
+
+Sources: `mock-wire`, `mock-fulltext` (sends the full text), `mock-feed` and `mock-gnews`.
+
+| Trigger                                                              | Result                                                                                                                      |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Refresh** (`POST /api/feed/refresh`)                               | `mock-wire`, `mock-fulltext` and `mock-gnews` are `ok` and add 3 new "breaking" stories; `mock-feed` always fails (`error`) |
+| Refresh again within `REFRESH_COOLDOWN_MIN` (15)                     | every source is `skipped`                                                                                                   |
+| `GET /api/cron/refresh` without `Authorization: Bearer $CRON_SECRET` | 401 (always 401 when `CRON_SECRET` is unset)                                                                                |
+| search `ai`                                                          | more than one page ("Load more")                                                                                            |
+| query contains `fail`                                                | warning: "Mock RSS Feed timed out after 8s (simulated failure)"; the other sources still return results                     |
+| query contains `quota`                                               | warning: "GNews daily limit reached"                                                                                        |
+| query contains `rare`                                                | 3 stored matches, so a simulated live fetch adds 4 more (they stay stored and also show in Top stories)                     |
+
+On page 1 of a keyword search with fewer than `SEARCH_MIN_RESULTS` (10) stored matches, the search simulates a live fetch; that fetch is what produces the `fail` and `quota` warnings.
+
+| Article (click **Analyze**)                           | URL                                                               | Result                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------- |
+| Contoso posts record AI chip revenue…                 | `https://example.com/ledger/contoso-ai-chip-results`              | Full text                     |
+| Riverton opens its first solar-powered public library | `https://example.com/northwind-herald/city-opens-solar-library`   | Partial (snippet only)        |
+| Central bank holds interest rates steady…             | `https://example.com/paywall/northwind-herald/central-bank-rates` | Paywalled badge               |
+| Long read: how drought is reshaping farming…          | `https://example.com/longread/northwind-herald/drought-farming`   | Full, input truncated         |
+| Underdogs win the regional football final…            | `https://example.com/northwind-herald/underdogs-win-final`        | 422 `NO_CONTENT` (no snippet) |
+| Council agrees budget with extra money for parks      | `https://example.com/llm-quota/northwind-herald/council-budget`   | 503 `LLM_UNAVAILABLE`         |
+| Startup launches an AI assistant for small shops      | `https://example.com/llm-timeout/tech-review/ai-assistant-launch` | 504 `LLM_TIMEOUT`             |
+| Holiday retail sales beat forecasts…                  | `https://example.com/llm-invalid/ledger/retail-sales-holiday`     | 502 `LLM_INVALID_OUTPUT`      |
+
+Any other article from `mock-fulltext` is Full and the rest are Partial. Analyzing the same URL again returns the stored result (`cached: true`); failed analyses store nothing. The mock analysis is deterministic: sentiment comes from cue words, and the TL;DR and key points from the first sentences.
 
 ## Features
 

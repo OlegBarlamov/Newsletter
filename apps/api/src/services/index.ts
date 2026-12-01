@@ -3,7 +3,7 @@ import type { ContentExtractor } from '../extraction/types';
 import type { LlmClient } from '../llm/types';
 import type { Repositories } from '../repositories/types';
 import type { AnalysisService } from './analysisService';
-import { MockAnalysisService } from './mock/mockAnalysisService';
+import { DefaultAnalysisService } from './defaultAnalysisService';
 
 export type { AnalysisService } from './analysisService';
 
@@ -16,12 +16,16 @@ export interface AnalysisDeps {
 }
 
 /**
- * M-API: replace with `DefaultAnalysisService` (stored result -> `extractor` -> cap input at
- * `LLM_MAX_INPUT_CHARS` -> `llm` -> `saveAnalysis`) and delete `MockAnalysisService`.
+ * The analyze flow over whichever `extractor` and `llm` the config selects (mock by default).
+ * Simulated latency lives in the mock clients, not here.
  */
 export function createAnalysisService({
+  config,
   repositories,
-  mockLatencyMs,
+  llm,
+  extractor,
 }: AnalysisDeps): AnalysisService {
-  return new MockAnalysisService(repositories, { latencyMs: mockLatencyMs });
+  return new DefaultAnalysisService(repositories, extractor, llm, {
+    maxInputChars: config.LLM_MAX_INPUT_CHARS,
+  });
 }

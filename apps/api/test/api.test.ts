@@ -150,10 +150,10 @@ describe('API (mock services)', () => {
   });
 
   it('GET /api/search returns warnings with the first page only', async () => {
-    const first = await searchPage('/api/search?q=fail&limit=5');
+    const first = await searchPage('/api/search?q=fail&limit=2');
     expect(first.warnings).toHaveLength(1);
     expect(first.nextCursor).not.toBeNull();
-    const second = await searchPage(`/api/search?q=fail&limit=5&cursor=${first.nextCursor}`);
+    const second = await searchPage(`/api/search?q=fail&limit=2&cursor=${first.nextCursor}`);
     expect(second.warnings).toEqual([]);
   });
 
@@ -387,12 +387,14 @@ describe('search recency window (SEARCH_MAX_AGE_DAYS)', () => {
       }
       const titles = results.map((r) => r.title);
       expect(titles).toContain('Fishing quotas cut again amid stock concerns'); // 47h old
-      expect(titles).not.toContain('Long read: how drought is reshaping farming in the valley'); // 52h
+      expect(titles).not.toContain('City council schedules vote on new transit routes'); // 52h
 
-      // Keyword searches use the same window.
-      const storm = (await app.inject('/api/search?q=storm')).json<SearchResponse>();
-      expect(storm.results.map((r) => r.title)).toEqual([
-        'Storm damages Port Ellis, delaying shipments for days',
+      // Keyword searches (and what their live fetch adds) use the same window.
+      const rare = (await app.inject('/api/search?q=rare')).json<SearchResponse>();
+      expect(rare.results.map((r) => r.title)).toEqual([
+        'Volunteers release open-source AI model for rare languages', // 12h
+        'Online dictionary adds 12 rare languages spoken by fewer than 1,000 people', // 18h, live
+        'Rare bird spotted in the wetlands for the first time in decades', // 30h
       ]);
 
       // The default window (30 days) returns more.
@@ -413,7 +415,7 @@ describe('search recency window (SEARCH_MAX_AGE_DAYS)', () => {
   });
 });
 
-describe('sources and feed refresh (contract stubs)', () => {
+describe('sources and feed refresh', () => {
   let app: App;
   beforeEach(async () => {
     app = await buildApp({ mockLatencyMs: 0 });
@@ -457,25 +459,10 @@ describe('sources and feed refresh (contract stubs)', () => {
     }
   });
 
-  it('POST /api/feed/refresh and GET /api/cron/refresh are 501 stubs with the error shape', async () => {
-    for (const [method, url] of [
-      ['POST', '/api/feed/refresh'],
-      ['GET', '/api/cron/refresh'],
-    ] as const) {
-      const res = await app.inject({ method, url });
-      expect(res.statusCode).toBe(501);
-      expect(res.json<ErrorResponse>().error.code).toBe('NOT_IMPLEMENTED');
-    }
-    // The response contract M-API implements.
-    expect(
-      RefreshResponseSchema.safeParse({
-        sources: [
-          { id: 'bbc', status: 'ok', items: 12 },
-          { id: 'npr', status: 'skipped', items: 0 },
-          { id: 'gnews', status: 'error', items: 0, error: 'GNews daily limit reached' },
-        ],
-      }).success,
-    ).toBe(true);
+  it('POST /api/feed/refresh returns the RefreshResponse shape', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/feed/refresh' });
+    expect(res.statusCode).toBe(200);
+    expect(RefreshResponseSchema.safeParse(res.json()).success).toBe(true);
   });
 });
 

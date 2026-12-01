@@ -1,5 +1,6 @@
 import type { Config } from '../config';
 import { notImplemented } from '../lib/errors';
+import { MockExtractor } from './mockExtractor';
 import type { ContentExtractor } from './types';
 
 export type { ContentExtractor, ExtractedContent } from './types';
@@ -13,17 +14,12 @@ export function createContentExtractor({ config }: ExtractionDeps): ContentExtra
   switch (config.EXTRACTOR) {
     case 'readability':
       // Track D: safeFetch + Readability with snippet fallback.
-      return stubExtractor('readability');
+      return {
+        extract: async () => {
+          throw notImplemented('Content extractor "readability"');
+        },
+      };
     case 'mock':
-      // M-API: MockExtractor (extraction/mockExtractor.ts), status from the URL path.
-      return stubExtractor('mock');
+      return new MockExtractor();
   }
-}
-
-function stubExtractor(name: string): ContentExtractor {
-  return {
-    extract: async () => {
-      throw notImplemented(`Content extractor "${name}"`);
-    },
-  };
 }
