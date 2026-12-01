@@ -142,6 +142,26 @@ describe('OpenAiLlmClient', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain('sk-abc');
   });
 
+  it('logs the field and the provider message for a 400 request error', async () => {
+    const err = new OpenAI.BadRequestError(
+      400,
+      {
+        type: 'invalid_request_error',
+        param: 'text.format.schema',
+        message: "Invalid schema: 'minItems' is not permitted.",
+      },
+      undefined,
+      new Headers(),
+    );
+    const { llm, warn } = clientWith(err);
+    await expect(llm.analyze(INPUT)).rejects.toMatchObject({ code: 'LLM_UNAVAILABLE' });
+    expect(warn.mock.calls[0]![0]).toMatchObject({
+      status: 400,
+      param: 'text.format.schema',
+      providerMessage: expect.stringContaining("'minItems' is not permitted"),
+    });
+  });
+
   it('fails with 502 LLM_INVALID_OUTPUT when the output is invalid twice', async () => {
     const { llm, create } = clientWith(json({ tldr: 'x' }), json({ tldr: 'x' }));
     await expect(llm.analyze(INPUT)).rejects.toMatchObject({

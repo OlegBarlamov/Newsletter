@@ -119,11 +119,25 @@ export class OpenAiLlmClient implements LlmClient {
     }
   }
 
-  /** Status and code only: the SDK's error message can contain part of the API key. */
+  /**
+   * Status, code and the request field at fault (`param`). The provider's message is logged only
+   * for request-format errors (400/404/422), where it explains what to fix; for auth errors
+   * (401/403) it can contain part of the API key, so it is left out.
+   */
   private logApiError(err: unknown, attempt: number) {
     if (!(err instanceof OpenAI.APIError)) return;
+    const status = err.status;
+    const explainsRequest = status === 400 || status === 404 || status === 422;
     this.log.warn(
-      { model: this.model, attempt, status: err.status, code: err.code, type: err.type },
+      {
+        model: this.model,
+        attempt,
+        status,
+        code: err.code,
+        type: err.type,
+        param: err.param,
+        ...(explainsRequest ? { providerMessage: err.message } : {}),
+      },
       'LLM request failed',
     );
   }
