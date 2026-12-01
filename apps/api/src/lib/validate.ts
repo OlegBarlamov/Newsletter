@@ -111,6 +111,14 @@ export function parseHistoryQuery(query: unknown): HistoryQuery {
   };
 }
 
+/** The scores that fit each sentiment label, so a "positive" never comes with a negative score. */
+const SCORE_RANGE: Record<SentimentLabel, [number, number]> = {
+  positive: [0.1, 1],
+  negative: [-1, -0.1],
+  neutral: [-0.3, 0.3],
+  mixed: [-1, 1],
+};
+
 /** What an LLM returned; anything else must not be stored. */
 export function parseAnalysisOutput(value: unknown): AnalysisOutput {
   if (!isObject(value)) return fail('analysis must be an object');
@@ -123,11 +131,16 @@ export function parseAnalysisOutput(value: unknown): AnalysisOutput {
   if (typeof score !== 'number' || score < -1 || score > 1) {
     fail('sentiment.score must be a number from -1 to 1');
   }
+  const label = sentimentLabel(sentiment.label, 'sentiment.label');
+  const [min, max] = SCORE_RANGE[label];
+  if ((score as number) < min || (score as number) > max) {
+    fail(`sentiment.score must be from ${min} to ${max} for a ${label} label`);
+  }
   return {
     tldr: text(value.tldr, 'tldr', 1, 5000),
     keyPoints: (keyPoints as unknown[]).map((p, i) => text(p, `keyPoints[${i}]`, 1, 2000)),
     sentiment: {
-      label: sentimentLabel(sentiment.label, 'sentiment.label'),
+      label,
       score: score as number,
       rationale: text(sentiment.rationale, 'sentiment.rationale', 1, 2000),
     },

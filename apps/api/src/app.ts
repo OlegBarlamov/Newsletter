@@ -4,8 +4,9 @@ import { type Config, loadConfig } from './config';
 import { MockExtractor } from './extraction/mockExtractor';
 import { ReadabilityExtractor } from './extraction/readabilityExtractor';
 import type { ContentExtractor } from './extraction/types';
-import { ApiError, notImplemented } from './lib/errors';
+import { ApiError } from './lib/errors';
 import { MockLlmClient } from './llm/mockLlmClient';
+import { OpenAiLlmClient } from './llm/openaiClient';
 import type { LlmClient } from './llm/types';
 import { createInMemoryRepositories, type Repositories } from './repositories';
 import { analysesRoutes } from './routes/analyses';
@@ -31,14 +32,8 @@ export interface BuildAppOptions extends Partial<AppDeps> {
 function createDeps(config: Config, overrides: Partial<AppDeps>): AppDeps {
   const llm: LlmClient =
     config.LLM_PROVIDER === 'openai'
-      ? {
-          // Track C: OpenAI structured outputs + parseAnalysisOutput + one retry.
-          provider: 'openai',
-          model: config.OPENAI_MODEL ?? 'unset',
-          analyze: async () => {
-            throw notImplemented('LLM_PROVIDER=openai');
-          },
-        }
+      ? // loadConfig requires both values for `openai`.
+        new OpenAiLlmClient({ apiKey: config.OPENAI_API_KEY!, model: config.OPENAI_MODEL! })
       : new MockLlmClient(config.MOCK_LATENCY_MS);
 
   const extractor: ContentExtractor =

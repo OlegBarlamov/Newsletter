@@ -26,7 +26,11 @@ const SENTIMENT_STYLES: Record<SentimentLabel, string> = {
 };
 
 export function SentimentBadge({ label }: { label: SentimentLabel }) {
-  return <Badge className={SENTIMENT_STYLES[label]}>{capitalize(label)}</Badge>;
+  return (
+    <span title="How good or bad the news is, not the writing style.">
+      <Badge className={SENTIMENT_STYLES[label]}>{capitalize(label)}</Badge>
+    </span>
+  );
 }
 
 const CONTENT_STATUS: Record<ContentStatus, { label: string; className: string; title: string }> = {

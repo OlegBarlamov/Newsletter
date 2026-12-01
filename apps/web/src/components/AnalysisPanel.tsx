@@ -105,6 +105,9 @@ export function AnalysisPanel({ analysis, action }: { analysis: Analysis; action
 
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sentiment</h3>
+        <p className="text-xs text-slate-500">
+          How good or bad the news is, not the writing style.
+        </p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <SentimentBadge label={sentiment.label} />
           <SentimentScoreBar score={sentiment.score} label={sentiment.label} />

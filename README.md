@@ -36,7 +36,7 @@ Analyzing the same URL again returns the stored result (`cached: true`); failed 
 
 - **Top stories**: the source's latest headlines.
 - **Search**: live from the news source, up to 10 results.
-- **Analyze**: TL;DR, key points and sentiment (label, score from -1 to 1, rationale). Stored by URL, so an article is analyzed once.
+- **Analyze**: TL;DR, key points and sentiment: how good or bad the news is, not the writing style (label, score from -1 to 1, rationale). Always in English. Stored by URL, so an article is analyzed once.
 - **History**: every analysis, filterable by text and sentiment, with "Load more" and a detail page.
 
 ## API
